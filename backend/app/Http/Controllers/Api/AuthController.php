@@ -10,25 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    // POST /api/register
-    public function register(Request $request)
-    {
-        $validated = $request->validate([
-            'name' => 'required|string|max:100',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|string|min:8',
-        ]);
-
-        // password otomatis di-hash oleh cast 'hashed' pada model User
-        $user = User::create($validated);
-
-        return response()->json([
-            'message' => 'Register berhasil',
-            'user' => $user,
-        ], 201);
-    }
-
-    // POST /api/login -> mengembalikan token Bearer Sanctum
+    // POST /api/login -> token Bearer Sanctum + role + data fakultas
     public function login(Request $request)
     {
         $request->validate([
@@ -36,7 +18,7 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $user = User::with('faculty')->where('email', $request->email)->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
             throw ValidationException::withMessages([
@@ -50,6 +32,8 @@ class AuthController extends Controller
             'message' => 'Login berhasil',
             'token' => $token,
             'token_type' => 'Bearer',
+            'role' => $user->role,        // 'rektorat' | 'admin_fakultas'
+            'faculty' => $user->faculty,  // null untuk rektorat
             'user' => $user,
         ]);
     }
@@ -57,7 +41,7 @@ class AuthController extends Controller
     // GET /api/profile (butuh token)
     public function profile(Request $request)
     {
-        return response()->json($request->user());
+        return response()->json($request->user()->load('faculty'));
     }
 
     // POST /api/logout (butuh token) -> hapus token yang sedang dipakai

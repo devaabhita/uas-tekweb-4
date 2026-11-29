@@ -16,6 +16,8 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'role',
+        'faculty_id',
     ];
 
     protected $hidden = [
@@ -29,5 +31,16 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed', // otomatis di-hash saat disimpan
         ];
+    }
+
+    // Akun ini milik satu fakultas (null jika role = rektorat)
+    public function faculty()
+    {
+        return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');
+    }
+
+    public function isRektorat(): bool
+    {
+        return $this->role === 'rektorat';
     }
 }

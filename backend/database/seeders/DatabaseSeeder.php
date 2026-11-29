@@ -8,10 +8,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // Urutan penting: CategorySeeder harus sebelum RoomSeeder (foreign key)
+        // Urutan penting (foreign key):
+        // Faculty & Category dulu, baru User dan Room yang merujuk ke keduanya
         $this->call([
-            UserSeeder::class,
+            FacultySeeder::class,
             CategorySeeder::class,
+            UserSeeder::class,
             RoomSeeder::class,
         ]);
     }
