@@ -1,1 +1,32 @@
 @import "tailwindcss";
+
+/* Dua font saja: Poppins untuk judul, Inter untuk teks. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Warna Undiksha, diambil dari logo universitas: biru navy #03097D, oranye #F96311, kuning. */
+  --color-brand-50: #eef1fc;
+  --color-brand-100: #dde2f8;
+  --color-brand-200: #bac3f0;
+  --color-brand-300: #8c99e4;
+  --color-brand-400: #5c6cd3;
+  --color-brand-500: #3345bc;
+  --color-brand-600: #1a2aa0;
+  --color-brand-700: #0a1590;
+  --color-brand-800: #03097d;
+  --color-brand-900: #050b5e;
+  --color-brand-950: #030645;
+
+  --color-accent-500: #f96311;
+  --color-accent-600: #da4f05;
+  --color-gold: #ffd21f;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
