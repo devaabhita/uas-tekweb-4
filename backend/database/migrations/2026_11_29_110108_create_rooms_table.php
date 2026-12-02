@@ -18,8 +18,11 @@ return new class extends Migration
             $table->string('slug')->unique();
             $table->text('description')->nullable();
             $table->unsignedInteger('capacity')->default(0);
-            // status ketersediaan: 'tersedia' | 'tidak_tersedia'
-            $table->string('status', 20)->default('tersedia');
+            $table->integer('floor')->default(1);
+            $table->string('layout_type', 50)->default('klasikal');
+            $table->text('facilities')->nullable();
+            // status ketersediaan: 'available' | 'unavailable'
+            $table->string('status', 20)->default('available');
             $table->string('img')->nullable(); // path di storage/app/public/rooms
             $table->timestamps();
         });

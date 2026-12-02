@@ -15,6 +15,9 @@ class Room extends Model
         'slug',
         'description',
         'capacity',
+        'floor',
+        'layout_type',
+        'facilities',
         'status',
         'img',
     ];
@@ -23,6 +26,7 @@ class Room extends Model
     {
         return [
             'capacity' => 'integer',
+            'floor' => 'integer',
         ];
     }
 
