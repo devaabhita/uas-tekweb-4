@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import AiAlternativeBox from '../../components/AiAlternativeBox.jsx'
 import undikshaLogo from '../../assets/logos/undiksha.png'
 import RoomCard from '../../components/RoomCard.jsx'
 import { api } from '../../utils/api.js'
@@ -216,12 +215,6 @@ export default function Dashboard() {
     setSearchParams({}, { replace: true })
   }
 
-  // Semua ruangan yang cocok sedang tidak tersedia: tawarkan rekomendasi pengganti.
-  const unavailableMatch =
-    hasFilter && results.length > 0 && results.every((room) => room.status !== 'available')
-      ? results[0]
-      : null
-
   const chipClass = (active) =>
     [
       'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors',
@@ -383,10 +376,6 @@ export default function Dashboard() {
         aria-label="Daftar ruangan"
         className="mx-auto max-w-7xl scroll-mt-20 px-4 pb-16 pt-6 sm:px-6 lg:px-8"
       >
-        {unavailableMatch && (
-          <AiAlternativeBox key={unavailableMatch.room_id} room={unavailableMatch} />
-        )}
-
         {loading ? (
           <div className="rounded-xl border border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-600">
             Memuat daftar ruangan...
