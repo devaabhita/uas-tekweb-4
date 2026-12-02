@@ -1,5 +1,5 @@
 import undikshaLogo from '../assets/logos/undiksha.png'
-import { APP_NAME } from '../utils/data.js'
+import { APP_NAME } from '../utils/constants.js'
 
 export default function Footer() {
   return (

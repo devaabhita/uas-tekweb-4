@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AiAlternativeBox from '../../components/AiAlternativeBox.jsx'
 import undikshaLogo from '../../assets/logos/undiksha.png'
 import RoomCard from '../../components/RoomCard.jsx'
-import { categories, faculties, floors, layoutTypes, rooms } from '../../utils/data.js'
+import { api } from '../../utils/api.js'
+import { layoutTypes } from '../../utils/constants.js'
 
 const PAGE_SIZE = 9 // 3 kolom x 3 baris
 
@@ -82,9 +83,52 @@ function Pagination({ page, totalPages, onChange }) {
 }
 
 export default function Dashboard() {
+  const [rooms, setRooms] = useState([])
+  const [faculties, setFaculties] = useState([])
+  const [categories, setCategories] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+
   const [query, setQuery] = useState('')
   const [facultyId, setFacultyId] = useState('all')
   const [categoryId, setCategoryId] = useState('all')
+
+  useEffect(() => {
+    let active = true
+
+    Promise.all([
+      api.get('/api/rooms'),
+      api.get('/api/faculties'),
+      api.get('/api/categories'),
+    ])
+      .then(([roomsRes, facultiesRes, categoriesRes]) => {
+        if (!active) return
+        const unwrap = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
+        setRooms(unwrap(roomsRes))
+        setFaculties(unwrap(facultiesRes))
+        setCategories(unwrap(categoriesRes))
+      })
+      .catch(() => {
+        if (!active) return
+        setLoadError(true)
+      })
+      .finally(() => {
+        if (!active) return
+        setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const floors = useMemo(
+    () =>
+      [...new Set(rooms.map((room) => room.floor).filter((f) => f !== null && f !== undefined))].sort(
+        (a, b) => a - b,
+      ),
+    [rooms],
+  )
 
   // Lantai dan tata letak disimpan di URL: ?floor=1&layout_type=teater
   const [searchParams, setSearchParams] = useSearchParams()
@@ -120,12 +164,13 @@ export default function Dashboard() {
       if (floor !== 'all' && room.floor !== Number(floor)) return false
       if (layoutType !== 'all' && room.layout_type !== layoutType) return false
       if (!q) return true
-      return [room.name, room.faculty.name, room.faculty.code, room.faculty.building]
+      return [room.name, room.faculty?.name, room.faculty?.code, room.faculty?.building]
+        .filter(Boolean)
         .join(' ')
         .toLowerCase()
         .includes(q)
     })
-  }, [query, facultyId, floor, layoutType])
+  }, [rooms, query, facultyId, floor, layoutType])
 
   const results = useMemo(
     () =>
@@ -173,7 +218,7 @@ export default function Dashboard() {
 
   // Semua ruangan yang cocok sedang tidak tersedia: tawarkan rekomendasi pengganti.
   const unavailableMatch =
-    hasFilter && results.length > 0 && results.every((room) => room.status !== 'tersedia')
+    hasFilter && results.length > 0 && results.every((room) => room.status !== 'available')
       ? results[0]
       : null
 
@@ -342,7 +387,19 @@ export default function Dashboard() {
           <AiAlternativeBox key={unavailableMatch.room_id} room={unavailableMatch} />
         )}
 
-        {results.length > 0 ? (
+        {loading ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-600">
+            Memuat daftar ruangan...
+          </div>
+        ) : loadError ? (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-6 py-16 text-center">
+            <h2 className="text-xl font-bold text-rose-900">Gagal memuat data ruangan</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-rose-700">
+              Pastikan server backend Laravel berjalan di alamat API yang benar, lalu muat ulang
+              halaman.
+            </p>
+          </div>
+        ) : results.length > 0 ? (
           <>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {pagedResults.map((room) => (

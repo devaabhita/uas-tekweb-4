@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBooking } from '../../utils/BookingContext.jsx'
-import { defaultFacultyTheme, facultyTheme } from '../../utils/data.js'
+import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 
 export default function BookingList() {
   const { rooms, totalRooms, removeRoom, clearRooms } = useBooking()
@@ -73,7 +73,8 @@ export default function BookingList() {
       ) : (
         <ul className="mt-8 space-y-3">
           {rooms.map((room) => {
-            const theme = facultyTheme[room.faculty.code] ?? defaultFacultyTheme
+            const theme = facultyTheme[room.faculty?.code] ?? defaultFacultyTheme
+            const logoSrc = room.faculty?.logo ?? facultyLogos[room.faculty?.code]
             return (
               <li
                 key={room.room_id}
@@ -83,21 +84,27 @@ export default function BookingList() {
                   className="flex size-16 shrink-0 items-center justify-center rounded-lg p-1.5 sm:size-20"
                   style={{ backgroundColor: theme.bg }}
                 >
-                  <img
-                    src={room.faculty.logo}
-                    alt={`Logo ${room.faculty.name}`}
-                    className="size-full object-contain"
-                  />
+                  {logoSrc ? (
+                    <img
+                      src={logoSrc}
+                      alt={`Logo ${room.faculty?.name ?? 'Fakultas'}`}
+                      className="size-full object-contain"
+                    />
+                  ) : (
+                    <span className="font-display text-lg font-bold" style={{ color: theme.fg }}>
+                      {room.faculty?.code}
+                    </span>
+                  )}
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-bold leading-snug">{room.name}</h2>
                   <p className="mt-0.5 truncate text-sm text-slate-600">
-                    {room.faculty.name}, {room.faculty.building}
+                    {room.faculty?.name}, {room.faculty?.building}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                      {room.category.category}
+                      {room.category?.category}
                     </span>
                     <span>{room.capacity} orang</span>
                   </p>
