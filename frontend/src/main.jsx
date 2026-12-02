@@ -6,6 +6,13 @@ import './index.css'
 import MainLayout from './layouts/MainLayout.jsx'
 import Dashboard from './pages/frontpages/Dashboard.jsx'
 import BookingList from './pages/frontpages/BookingList.jsx'
+import RoomDetail from './pages/frontpages/RoomDetail.jsx'
+import BookingForm from './pages/frontpages/BookingForm.jsx'
+import Login from './pages/auth/Login.jsx'
+import AdminLayout from './layouts/AdminLayout.jsx'
+import AdminDashboard from './pages/adminpages/AdminDashboard.jsx'
+import RoomManage from './pages/adminpages/RoomManage.jsx'
+import FacultyManage from './pages/adminpages/FacultyManage.jsx'
 import { BookingProvider } from './utils/BookingContext.jsx'
 
 const notFound = (
@@ -26,8 +33,21 @@ const router = createBrowserRouter([
     element: <MainLayout />,
     children: [
       { path: '/', element: <Dashboard /> },
+      { path: '/rooms/:id', element: <RoomDetail /> },
       { path: '/booking', element: <BookingList /> },
+      { path: '/booking/form', element: <BookingForm /> },
       { path: '*', element: notFound },
+    ],
+  },
+  { path: '/login', element: <Login /> },
+  {
+    path: '/admin',
+    element: <AdminLayout />,
+    children: [
+      { index: true, element: <AdminDashboard /> },
+      { path: 'dashboard', element: <AdminDashboard /> },
+      { path: 'rooms', element: <RoomManage /> },
+      { path: 'faculties', element: <FacultyManage /> },
     ],
   },
 ])
