@@ -1,9 +1,5 @@
 import { useRef, useState } from 'react'
-import axios from 'axios'
-import { rooms as localRooms } from '../utils/data.js'
-
-// Alamat backend Laravel. Bisa diganti lewat VITE_API_URL di file .env.
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+import { api } from '../utils/api.js'
 
 const focusOptions = [
   { value: 'capacity', label: 'Kapasitas' },
@@ -15,18 +11,15 @@ const focusOptions = [
 // Respons backend bisa berupa array langsung, { alternatives: [] }, atau { data: [] }.
 function parseAlternatives(data) {
   const list = Array.isArray(data) ? data : (data?.alternatives ?? data?.data ?? [])
-  return list.map((item) => {
-    const local = localRooms.find((r) => r.room_id === item.room_id)
-    return {
-      id: item.room_id ?? item.id ?? item.name,
-      name: item.name ?? local?.name ?? 'Ruangan',
-      faculty: item.faculty?.name ?? local?.faculty.name,
-      building: item.faculty?.building ?? local?.faculty.building,
-      capacity: item.capacity ?? local?.capacity,
-      floor: item.floor ?? local?.floor,
-      reason: item.reason ?? item.alasan,
-    }
-  })
+  return list.map((item) => ({
+    id: item.room_id ?? item.id ?? item.name,
+    name: item.name ?? 'Ruangan',
+    faculty: item.faculty?.name,
+    building: item.faculty?.building,
+    capacity: item.capacity,
+    floor: item.floor,
+    reason: item.reason ?? item.alasan,
+  }))
 }
 
 // Kartu rekomendasi pengganti untuk ruangan yang tidak tersedia.
@@ -43,7 +36,7 @@ export default function AiAlternativeBox({ room }) {
     setStatus('loading')
 
     try {
-      const { data } = await axios.post(`${API_URL}/api/ai/recommend-alternatives`, {
+      const { data } = await api.post('/api/ai/recommend-alternatives', {
         room_id: room.room_id,
         focus: selectedFocus,
       })

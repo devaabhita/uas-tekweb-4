@@ -1,15 +1,23 @@
 import { useBooking } from '../utils/BookingContext.jsx'
-import { defaultFacultyTheme, facultyTheme, layoutTypes } from '../utils/data.js'
+import { parseFacilities } from '../utils/api.js'
+import {
+  defaultFacultyTheme,
+  facultyLogos,
+  facultyTheme,
+  layoutTypes,
+} from '../utils/constants.js'
 
 export default function RoomCard({ room }) {
   const { addRoom, removeRoom, isSelected } = useBooking()
 
   const selected = isSelected(room.room_id)
-  const available = room.status === 'tersedia'
-  const theme = facultyTheme[room.faculty.code] ?? defaultFacultyTheme
+  const available = room.status === 'available'
+  const theme = facultyTheme[room.faculty?.code] ?? defaultFacultyTheme
+  const logoSrc = room.faculty?.logo ?? facultyLogos[room.faculty?.code]
   const layoutLabel = layoutTypes.find((l) => l.value === room.layout_type)?.label
-  const mainFacilities = room.facilities.slice(0, 3)
-  const extraFacilities = room.facilities.length - mainFacilities.length
+  const facilities = parseFacilities(room.facilities)
+  const mainFacilities = facilities.slice(0, 3)
+  const extraFacilities = facilities.length - mainFacilities.length
 
   return (
     <article
@@ -25,16 +33,18 @@ export default function RoomCard({ room }) {
         className="relative flex h-28 items-center gap-4 px-4"
         style={{ backgroundColor: theme.bg, color: theme.fg }}
       >
-        <img
-          src={room.faculty.logo}
-          alt={`Logo ${room.faculty.name}`}
-          width="80"
-          height="80"
-          className="size-20 shrink-0 object-contain"
-        />
-        <span className="font-display text-3xl font-bold leading-none">{room.faculty.code}</span>
+        {logoSrc && (
+          <img
+            src={logoSrc}
+            alt={`Logo ${room.faculty?.name ?? 'Fakultas'}`}
+            width="80"
+            height="80"
+            className="size-20 shrink-0 object-contain"
+          />
+        )}
+        <span className="font-display text-3xl font-bold leading-none">{room.faculty?.code}</span>
         <span className="absolute right-3 top-3 rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold">
-          {room.category.category}
+          {room.category?.category}
         </span>
       </div>
 
@@ -45,12 +55,12 @@ export default function RoomCard({ room }) {
         <dl className="mt-4 space-y-3 text-sm">
           <div>
             <dt className="text-xs text-slate-500">Fakultas</dt>
-            <dd className="font-semibold">{room.faculty.name}</dd>
+            <dd className="font-semibold">{room.faculty?.name ?? '-'}</dd>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
             <div>
               <dt className="text-xs text-slate-500">Gedung</dt>
-              <dd>{room.faculty.building}</dd>
+              <dd>{room.faculty?.building ?? '-'}</dd>
             </div>
             <div>
               <dt className="text-xs text-slate-500">Kapasitas</dt>

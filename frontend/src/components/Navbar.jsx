@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router-dom'
 import undikshaLogo from '../assets/logos/undiksha.png'
 import { useBooking } from '../utils/BookingContext.jsx'
-import { APP_NAME } from '../utils/data.js'
+import { APP_NAME } from '../utils/constants.js'
 
 const linkClass = ({ isActive }) =>
   [
