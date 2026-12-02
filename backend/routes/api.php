@@ -16,11 +16,12 @@ Route::apiResource('faculties', FacultyController::class)->only(['index', 'show'
 Route::apiResource('rooms', RoomController::class)->only(['index', 'show']);
 Route::post('/ai/recommend-alternatives', [AiController::class, 'recommendAlternatives']);
 
-// Butuh token. Pengecekan role Rektorat dilakukan di dalam FacultyController.
+// Butuh token. Pengecekan role dilakukan di dalam masing-masing Controller.
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/profile', [AuthController::class, 'profile']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::apiResource('faculties', FacultyController::class)->only(['store', 'update', 'destroy']);
-});
 
-// ===== BE-2: route rooms (RoomController) ditambahkan di bawah ini =====
+    // ===== BE-2: CRUD Ruangan terproteksi (admin_fakultas & rektorat) =====
+    Route::apiResource('rooms', RoomController::class)->only(['store', 'update', 'destroy']);
+});
