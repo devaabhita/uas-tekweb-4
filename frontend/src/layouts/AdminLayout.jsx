@@ -17,10 +17,30 @@ function readStoredJson(key, fallback = null) {
 export default function AdminLayout() {
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('admin_sidebar_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
+
   const [token, setToken] = useState(() => localStorage.getItem('token'))
   const [role, setRole] = useState(() => localStorage.getItem('role') || '')
   const [faculty, setFaculty] = useState(() => readStoredJson('faculty', null))
   const [user, setUser] = useState(() => readStoredJson('user', null))
+
+  const toggleDesktopSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('admin_sidebar_collapsed', String(next))
+      } catch {
+        // Abaikan jika penyimpanan lokal diblokir.
+      }
+      return next
+    })
+  }
 
   // Sinkronkan profil terbaru dari server bila token ada.
   useEffect(() => {
@@ -93,13 +113,16 @@ export default function AdminLayout() {
         faculty={faculty}
         user={user}
         open={sidebarOpen}
+        collapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
+        onToggleCollapse={toggleDesktopSidebar}
         onLogout={handleLogout}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
+            {/* Tombol buka drawer di layar kecil */}
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -110,6 +133,21 @@ export default function AdminLayout() {
                 <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
               </svg>
             </button>
+
+            {/* Tombol buka/tutup sidebar di desktop */}
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              aria-label={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
+              title={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
+              className="hidden rounded-lg border border-slate-200 p-2 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:inline-flex"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="size-5" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+
             <div>
               <p className="text-xs font-medium text-slate-500">
                 {isRektorat ? 'Panel Super Admin Rektorat' : `Panel Admin ${faculty?.name ?? 'Fakultas'}`}
