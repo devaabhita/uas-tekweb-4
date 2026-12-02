@@ -28,22 +28,24 @@ class RoomApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(4);
 
-        $this->getJson('/api/rooms')
+        $this->getJson('/api/rooms?per_page=100')
             ->assertOk()
-            ->assertJsonCount(32)
+            ->assertJsonCount(32, 'data')
             ->assertJsonStructure([
-                '*' => [
-                    'room_id',
-                    'faculty_id',
-                    'category_id',
-                    'name',
-                    'capacity',
-                    'floor',
-                    'layout_type',
-                    'facilities',
-                    'status',
-                    'faculty' => ['faculty_id', 'name', 'code', 'building'],
-                    'category' => ['category_id', 'category'],
+                'data' => [
+                    '*' => [
+                        'room_id',
+                        'faculty_id',
+                        'category_id',
+                        'name',
+                        'capacity',
+                        'floor',
+                        'layout_type',
+                        'facilities',
+                        'status',
+                        'faculty' => ['faculty_id', 'name', 'code', 'building'],
+                        'category' => ['category_id', 'category'],
+                    ],
                 ],
             ]);
     }
