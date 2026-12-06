@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\CategoryController;
@@ -15,6 +16,7 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::apiResource('faculties', FacultyController::class)->only(['index', 'show']);
 Route::apiResource('rooms', RoomController::class)->only(['index', 'show']);
+Route::post('/ai/recommend-alternatives', [AiController::class, 'recommendAlternatives']);
 
 // Butuh token. Pengecekan role dilakukan di dalam masing-masing Controller.
 Route::middleware('auth:sanctum')->group(function () {
