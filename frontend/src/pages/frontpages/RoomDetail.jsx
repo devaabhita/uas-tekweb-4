@@ -9,7 +9,6 @@ import {
   facultyTheme,
   layoutTypes,
 } from '../../utils/constants.js'
-import { rooms as fallbackRooms } from '../../utils/data.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 const apiOrigin = API_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '')
@@ -95,12 +94,9 @@ export default function RoomDetail() {
       })
       .catch(() => {
         if (!active) return
-        // Fallback ke state router atau data dummy lokal bila server tidak aktif
-        const localMatch =
-          initialStateRoom ||
-          fallbackRooms.find((r) => String(r.room_id) === String(id) || r.slug === id)
-        if (localMatch) {
-          setRoom(localMatch)
+        // Fallback ke state router bila server tidak aktif
+        if (initialStateRoom) {
+          setRoom(initialStateRoom)
           setNotFoundError(false)
         } else {
           setNotFoundError(true)

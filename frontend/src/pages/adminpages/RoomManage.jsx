@@ -67,7 +67,7 @@ export default function RoomManage() {
   const fetchAll = useCallback(async () => {
     try {
       const [roomsRes, facultiesRes, categoriesRes] = await Promise.all([
-        api.get(apiPath('/rooms')),
+        api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
         api.get(apiPath('/faculties')),
         api.get(apiPath('/categories')),
       ])
@@ -85,7 +85,7 @@ export default function RoomManage() {
     let active = true
 
     Promise.all([
-      api.get(apiPath('/rooms')),
+      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
       api.get(apiPath('/faculties')),
       api.get(apiPath('/categories')),
     ])
@@ -190,7 +190,7 @@ export default function RoomManage() {
       setFormError('Nama ruangan wajib diisi.')
       return
     }
-    if (!form.faculty_id) {
+    if (isRektorat && !form.faculty_id) {
       setFormError('Fakultas wajib dipilih.')
       return
     }
@@ -207,9 +207,12 @@ export default function RoomManage() {
       return
     }
 
+    const resolvedFacultyId = isRektorat ? form.faculty_id : String(myFacultyId || form.faculty_id || '')
     const payload = new FormData()
     payload.append('name', form.name.trim())
-    payload.append('faculty_id', isRektorat ? form.faculty_id : String(myFacultyId || form.faculty_id))
+    if (resolvedFacultyId) {
+      payload.append('faculty_id', resolvedFacultyId)
+    }
     payload.append('category_id', form.category_id)
     payload.append('capacity', String(Number(form.capacity)))
     payload.append('floor', String(Number(form.floor)))
@@ -225,7 +228,6 @@ export default function RoomManage() {
     try {
       const headers = {
         Authorization: `Bearer ${token}`,
-        'Content-Type': 'multipart/form-data',
       }
 
       if (editingRoom) {
