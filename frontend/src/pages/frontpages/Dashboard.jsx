@@ -96,7 +96,7 @@ export default function Dashboard() {
     let active = true
 
     Promise.all([
-      api.get('/api/rooms'),
+      api.get('/api/rooms?per_page=100'),
       api.get('/api/faculties'),
       api.get('/api/categories'),
     ])

@@ -67,7 +67,7 @@ export default function RoomManage() {
   const fetchAll = useCallback(async () => {
     try {
       const [roomsRes, facultiesRes, categoriesRes] = await Promise.all([
-        api.get(apiPath('/rooms')),
+        api.get(apiPath('/rooms?per_page=100')),
         api.get(apiPath('/faculties')),
         api.get(apiPath('/categories')),
       ])
@@ -85,7 +85,7 @@ export default function RoomManage() {
     let active = true
 
     Promise.all([
-      api.get(apiPath('/rooms')),
+      api.get(apiPath('/rooms?per_page=100')),
       api.get(apiPath('/faculties')),
       api.get(apiPath('/categories')),
     ])
@@ -225,7 +225,6 @@ export default function RoomManage() {
     try {
       const headers = {
         Authorization: `Bearer ${token}`,
-        'Content-Type': 'multipart/form-data',
       }
 
       if (editingRoom) {
