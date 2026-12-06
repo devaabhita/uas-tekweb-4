@@ -1,15 +1,25 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeftIcon, CheckIcon, TrashIcon } from '../../components/Icons.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
+import { API_URL, api } from '../../utils/api.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 
+const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 const todayISO = () => new Date().toISOString().split('T')[0]
 
-const initialForm = () => ({
-  nama: '',
+function readStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null')
+  } catch {
+    return null
+  }
+}
+
+const initialForm = (user) => ({
+  nama: user?.name ?? '',
   identitas: '',
-  email: '',
+  email: user?.email ?? '',
   telepon: '',
   unit: '',
   kegiatan: '',
@@ -24,9 +34,14 @@ const initialForm = () => ({
 
 export default function BookingForm() {
   const { rooms, totalRooms, removeRoom, clearRooms } = useBooking()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const token = localStorage.getItem('token')
 
-  const [form, setForm] = useState(initialForm)
+  const [form, setForm] = useState(() => initialForm(readStoredUser()))
   const [errors, setErrors] = useState({})
+  const [submitError, setSubmitError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [receipt, setReceipt] = useState(null)
 
   const capacityStats = useMemo(() => {
@@ -37,6 +52,10 @@ export default function BookingForm() {
       total: caps.reduce((sum, c) => sum + c, 0),
     }
   }, [rooms])
+
+  if (!token) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -108,19 +127,61 @@ export default function BookingForm() {
     return Object.keys(next).length === 0
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    setSubmitError('')
     if (rooms.length === 0) return
     if (!validate()) return
 
-    const code = `BK-${todayISO().replaceAll('-', '')}-${String(Math.floor(1000 + Math.random() * 9000))}`
-    setReceipt({
-      code,
-      submittedAt: new Date().toLocaleString('id-ID'),
-      applicant: { ...form },
-      bookedRooms: rooms.map((r) => ({ ...r })),
-    })
-    clearRooms()
+    setSubmitting(true)
+    try {
+      const res = await api.post(
+        apiPath('/bookings'),
+        {
+          room_ids: rooms.map((r) => r.room_id),
+          borrower_name: form.nama.trim(),
+          identity_number: form.identitas.trim(),
+          email: form.email.trim(),
+          phone: form.telepon.trim(),
+          unit: form.unit.trim(),
+          activity_name: form.kegiatan.trim(),
+          start_date: form.tanggalMulai,
+          end_date: form.tanggalSelesai,
+          start_time: form.jamMulai,
+          end_time: form.jamSelesai,
+          participants: Number(form.jumlahPeserta),
+          notes: form.catatan.trim() || null,
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+
+      const saved = res.data?.data
+      setReceipt({
+        code: saved?.booking_code ?? `BK-${todayISO().replaceAll('-', '')}`,
+        submittedAt: new Date().toLocaleString('id-ID'),
+        applicant: { ...form },
+        bookedRooms: rooms.map((r) => ({ ...r })),
+      })
+      clearRooms()
+    } catch (err) {
+      if (err.response?.status === 401) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('role')
+        localStorage.removeItem('faculty')
+        localStorage.removeItem('user')
+        navigate('/login', { state: { from: location }, replace: true })
+        return
+      }
+      const validationErrors = err.response?.data?.errors
+      const firstValidation = validationErrors ? Object.values(validationErrors).flat()[0] : null
+      setSubmitError(
+        firstValidation ||
+          err.response?.data?.message ||
+          'Gagal mengirim pengajuan peminjaman ke server.',
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   // Tampilan Bukti Pengajuan Berhasil
@@ -263,6 +324,12 @@ export default function BookingForm() {
             <h2 className="border-b border-slate-100 pb-3 font-display text-lg font-bold text-slate-900">
               Data Peminjam & Jadwal Kegiatan
             </h2>
+
+            {submitError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+                {submitError}
+              </div>
+            )}
 
             {Object.keys(errors).length > 0 && (
               <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
@@ -506,9 +573,10 @@ export default function BookingForm() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-900"
+              disabled={submitting}
+              className="w-full rounded-xl bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-brand-400"
             >
-              Kirim Pengajuan Peminjaman
+              {submitting ? 'Mengirim pengajuan...' : 'Kirim Pengajuan Peminjaman'}
             </button>
           </form>
 

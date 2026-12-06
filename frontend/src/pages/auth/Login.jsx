@@ -5,12 +5,16 @@ import { API_URL, api } from '../../utils/api.js'
 import { APP_NAME } from '../../utils/constants.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
+const isAdminRole = (role) => role === 'rektorat' || role === 'admin_fakultas'
 
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
   const existingToken = localStorage.getItem('token')
+  const existingRole = localStorage.getItem('role') || ''
 
+  const [mode, setMode] = useState('login') // 'login' | 'register'
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -18,27 +22,40 @@ export default function Login() {
   const [error, setError] = useState('')
 
   if (existingToken) {
-    return <Navigate to="/admin" replace />
+    return <Navigate to={isAdminRole(existingRole) ? '/admin' : '/'} replace />
   }
 
-  const fromPath = location.state?.from?.pathname || '/admin'
+  const fromPath = location.state?.from?.pathname || ''
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
 
     const trimmedEmail = email.trim()
+    const trimmedName = name.trim()
+
+    if (mode === 'register' && trimmedName.length < 3) {
+      setError('Nama lengkap minimal 3 karakter.')
+      return
+    }
     if (!trimmedEmail || !password) {
       setError('Email dan kata sandi wajib diisi.')
+      return
+    }
+    if (mode === 'register' && password.length < 6) {
+      setError('Kata sandi minimal 6 karakter.')
       return
     }
 
     setSubmitting(true)
     try {
-      const response = await api.post(apiPath('/login'), {
-        email: trimmedEmail,
-        password,
-      })
+      const endpoint = mode === 'register' ? '/register' : '/login'
+      const payload =
+        mode === 'register'
+          ? { name: trimmedName, email: trimmedEmail, password }
+          : { email: trimmedEmail, password }
+
+      const response = await api.post(apiPath(endpoint), payload)
 
       const data = response.data ?? {}
       const token = data.token
@@ -56,10 +73,20 @@ export default function Login() {
       localStorage.setItem('faculty', JSON.stringify(faculty))
       localStorage.setItem('user', JSON.stringify(user))
 
-      navigate(fromPath.startsWith('/admin') ? fromPath : '/admin', { replace: true })
+      const target = isAdminRole(role)
+        ? fromPath.startsWith('/admin')
+          ? fromPath
+          : '/admin'
+        : fromPath && !fromPath.startsWith('/admin')
+          ? fromPath
+          : '/'
+
+      navigate(target, { replace: true })
     } catch (err) {
+      const validationErrors = err.response?.data?.errors
+      const firstValidation = validationErrors ? Object.values(validationErrors).flat()[0] : null
       const apiMsg =
-        err.response?.data?.errors?.email?.[0] ||
+        firstValidation ||
         err.response?.data?.message ||
         'Gagal terhubung ke server. Pastikan backend Laravel sedang berjalan.'
       setError(
@@ -99,9 +126,13 @@ export default function Login() {
               <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-2xl bg-brand-50 p-2.5">
                 <img src={undikshaLogo} alt="" className="size-full object-contain" />
               </div>
-              <h1 className="font-display text-2xl font-bold text-slate-900">Masuk Panel Admin</h1>
+              <h1 className="font-display text-2xl font-bold text-slate-900">
+                {mode === 'register' ? 'Daftar Akun Peminjam' : 'Masuk Akun'}
+              </h1>
               <p className="mt-1.5 text-sm text-slate-600">
-                Gunakan akun Admin Fakultas atau Admin Rektorat untuk mengelola ruangan.
+                {mode === 'register'
+                  ? 'Buat akun user untuk melihat katalog ruangan dan mengajukan booking.'
+                  : 'Masuk sebagai User untuk booking ruangan, atau sebagai Admin untuk mengelola sistem.'}
               </p>
             </div>
 
@@ -115,6 +146,24 @@ export default function Login() {
             )}
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {mode === 'register' && (
+                <div>
+                  <label htmlFor="login-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="login-name"
+                    type="text"
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Nama lengkap Anda"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
+                    required
+                  />
+                </div>
+              )}
+
               <div>
                 <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Email Kampus
@@ -161,13 +210,37 @@ export default function Login() {
                 disabled={submitting}
                 className="mt-2 w-full rounded-lg bg-brand-800 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-brand-400"
               >
-                {submitting ? 'Memproses login...' : 'Masuk ke Dashboard'}
+                {submitting
+                  ? mode === 'register'
+                    ? 'Membuat akun...'
+                    : 'Memproses login...'
+                  : mode === 'register'
+                    ? 'Daftar & Masuk'
+                    : 'Masuk'}
               </button>
             </form>
 
-            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+            <p className="mt-4 text-center text-sm text-slate-600">
+              {mode === 'register' ? 'Sudah punya akun?' : 'Belum punya akun peminjam?'}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode((prev) => (prev === 'login' ? 'register' : 'login'))
+                  setError('')
+                }}
+                className="font-semibold text-brand-800 hover:underline"
+              >
+                {mode === 'register' ? 'Masuk di sini' : 'Daftar sebagai User'}
+              </button>
+            </p>
+
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
               <p className="font-semibold text-slate-800">Info akses role:</p>
               <ul className="mt-1.5 space-y-1">
+                <li>
+                  <span className="font-semibold text-brand-900">User:</span> melihat katalog ruangan
+                  dan mengajukan booking peminjaman.
+                </li>
                 <li>
                   <span className="font-semibold text-brand-900">Admin Rektorat:</span> kelola master 8
                   fakultas dan seluruh ruangan lintas gedung.

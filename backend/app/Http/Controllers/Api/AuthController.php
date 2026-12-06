@@ -32,10 +32,39 @@ class AuthController extends Controller
             'message' => 'Login berhasil',
             'token' => $token,
             'token_type' => 'Bearer',
-            'role' => $user->role,        // 'rektorat' | 'admin_fakultas'
-            'faculty' => $user->faculty,  // null untuk rektorat
+            'role' => $user->role,        // 'rektorat' | 'admin_fakultas' | 'user'
+            'faculty' => $user->faculty,  // null untuk rektorat & user
             'user' => $user,
         ]);
+    }
+
+    // POST /api/register -> buat akun role 'user' + token Bearer Sanctum
+    public function register(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:150',
+            'email' => 'required|email|max:150|unique:users,email',
+            'password' => 'required|string|min:6',
+        ]);
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => $validated['password'],
+            'role' => 'user',
+            'faculty_id' => null,
+        ]);
+
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Registrasi berhasil',
+            'token' => $token,
+            'token_type' => 'Bearer',
+            'role' => $user->role,
+            'faculty' => null,
+            'user' => $user,
+        ], 201);
     }
 
     // GET /api/profile (butuh token)

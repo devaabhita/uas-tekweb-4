@@ -1,0 +1,181 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Faculty;
+use App\Models\Room;
+use App\Models\User;
+use Database\Seeders\CategorySeeder;
+use Database\Seeders\FacultySeeder;
+use Database\Seeders\RoomSeeder;
+use Database\Seeders\UserSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class BookingAndUserRoleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function seedAll(): void
+    {
+        $this->seed([
+            FacultySeeder::class,
+            CategorySeeder::class,
+            UserSeeder::class,
+            RoomSeeder::class,
+        ]);
+    }
+
+    public function test_register_always_creates_user_role_and_returns_token(): void
+    {
+        $response = $this->postJson('/api/register', [
+            'name' => 'Budi Mahasiswa',
+            'email' => 'budi@kampus.test',
+            'password' => 'secret123',
+            'role' => 'rektorat', // harus diabaikan oleh backend
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('role', 'user')
+            ->assertJsonPath('user.email', 'budi@kampus.test')
+            ->assertJsonStructure(['token', 'user', 'role']);
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'budi@kampus.test',
+            'role' => 'user',
+            'faculty_id' => null,
+        ]);
+    }
+
+    public function test_user_role_cannot_manage_rooms_or_faculties(): void
+    {
+        $this->seedAll();
+
+        $user = User::where('email', 'user@kampus.test')->firstOrFail();
+        $room = Room::firstOrFail();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/rooms', [
+            'faculty_id' => $room->faculty_id,
+            'category_id' => $room->category_id,
+            'name' => 'Ruang Ilegal',
+            'capacity' => 20,
+            'floor' => 1,
+        ])->assertStatus(403);
+
+        $this->putJson("/api/rooms/{$room->room_id}", ['name' => 'Diubah User'])
+            ->assertStatus(403);
+
+        $this->deleteJson("/api/rooms/{$room->room_id}")
+            ->assertStatus(403);
+
+        $this->postJson('/api/faculties', [
+            'name' => 'Fakultas Baru',
+            'code' => 'FB',
+            'building' => 'Gedung FB',
+        ])->assertStatus(403);
+    }
+
+    public function test_user_can_create_and_view_own_bookings_and_admin_can_process_them(): void
+    {
+        $this->seedAll();
+
+        $peminjam = User::where('email', 'user@kampus.test')->firstOrFail();
+        $otherUser = User::create([
+            'name' => 'User Lain',
+            'email' => 'other@kampus.test',
+            'password' => 'password123',
+            'role' => 'user',
+            'faculty_id' => null,
+        ]);
+
+        $fip = Faculty::where('code', 'FIP')->firstOrFail();
+        $fbs = Faculty::where('code', 'FBS')->firstOrFail();
+
+        $fipRoom = Room::where('faculty_id', $fip->faculty_id)
+            ->where('status', 'available')
+            ->firstOrFail();
+        $fbsRoom = Room::where('faculty_id', $fbs->faculty_id)
+            ->where('status', 'available')
+            ->firstOrFail();
+
+        Sanctum::actingAs($peminjam);
+
+        $createRes = $this->postJson('/api/bookings', [
+            'room_ids' => [$fipRoom->room_id],
+            'borrower_name' => 'Budi Mahasiswa',
+            'identity_number' => '2215051001',
+            'email' => 'user@kampus.test',
+            'phone' => '081234567890',
+            'unit' => 'BEM FIP',
+            'activity_name' => 'Seminar Pendidikan',
+            'start_date' => '2026-12-10',
+            'end_date' => '2026-12-10',
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'participants' => 30,
+        ]);
+
+        $createRes->assertStatus(201)
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.rooms.0.room_id', $fipRoom->room_id);
+
+        $fipBookingId = $createRes->json('data.booking_id');
+
+        // Booking user lain di fakultas FBS
+        Sanctum::actingAs($otherUser);
+        $this->postJson('/api/bookings', [
+            'room_ids' => [$fbsRoom->room_id],
+            'borrower_name' => 'Sari Mahasiswa',
+            'identity_number' => '2215051002',
+            'email' => 'other@kampus.test',
+            'phone' => '081234567891',
+            'unit' => 'BEM FBS',
+            'activity_name' => 'Pentas Seni Mahasiswa',
+            'start_date' => '2026-12-11',
+            'end_date' => '2026-12-11',
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'participants' => 25,
+        ])->assertStatus(201);
+
+        // User peminjam hanya melihat miliknya (1 booking)
+        Sanctum::actingAs($peminjam);
+        $this->getJson('/api/bookings')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.booking_id', $fipBookingId);
+
+        // User biasa tidak boleh approve/reject
+        $this->patchJson("/api/bookings/{$fipBookingId}/status", ['status' => 'approved'])
+            ->assertStatus(403);
+
+        // Admin FBS hanya melihat booking FBS (tidak bisa approve booking FIP)
+        $adminFbs = User::where('email', 'admin.fbs@kampus.test')->firstOrFail();
+        Sanctum::actingAs($adminFbs);
+        $this->getJson('/api/bookings')->assertOk()->assertJsonCount(1);
+        $this->patchJson("/api/bookings/{$fipBookingId}/status", ['status' => 'approved'])
+            ->assertStatus(403);
+
+        // Admin FIP bisa melihat & menyetujui booking FIP
+        $adminFip = User::where('email', 'admin.fip@kampus.test')->firstOrFail();
+        Sanctum::actingAs($adminFip);
+        $this->getJson('/api/bookings')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.booking_id', $fipBookingId);
+
+        $this->patchJson("/api/bookings/{$fipBookingId}/status", ['status' => 'approved'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        $this->assertSame('approved', Booking::findOrFail($fipBookingId)->status);
+
+        // Rektorat melihat semua booking (2 booking)
+        $rektorat = User::where('email', 'rektorat@kampus.test')->firstOrFail();
+        Sanctum::actingAs($rektorat);
+        $this->getJson('/api/bookings')->assertOk()->assertJsonCount(2);
+    }
+}
