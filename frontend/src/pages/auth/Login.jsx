@@ -127,12 +127,12 @@ export default function Login() {
                 <img src={undikshaLogo} alt="" className="size-full object-contain" />
               </div>
               <h1 className="font-display text-2xl font-bold text-slate-900">
-                {mode === 'register' ? 'Daftar Akun Peminjam' : 'Masuk Akun'}
+                {mode === 'register' ? 'Registrasi Akun' : 'Masuk Akun'}
               </h1>
               <p className="mt-1.5 text-sm text-slate-600">
                 {mode === 'register'
-                  ? 'Buat akun user untuk melihat katalog ruangan dan mengajukan booking.'
-                  : 'Masuk sebagai User untuk booking ruangan, atau sebagai Admin untuk mengelola sistem.'}
+                  ? 'Buat akun untuk melihat katalog ruangan dan mengajukan booking.'
+                  : 'Masuk dengan email dan kata sandi akun Anda.'}
               </p>
             </div>
 
@@ -221,7 +221,7 @@ export default function Login() {
             </form>
 
             <p className="mt-4 text-center text-sm text-slate-600">
-              {mode === 'register' ? 'Sudah punya akun?' : 'Belum punya akun peminjam?'}{' '}
+              {mode === 'register' ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
               <button
                 type="button"
                 onClick={() => {
@@ -230,27 +230,9 @@ export default function Login() {
                 }}
                 className="font-semibold text-brand-800 hover:underline"
               >
-                {mode === 'register' ? 'Masuk di sini' : 'Daftar sebagai User'}
+                {mode === 'register' ? 'Masuk di sini' : 'Registrasi'}
               </button>
             </p>
-
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-              <p className="font-semibold text-slate-800">Info akses role:</p>
-              <ul className="mt-1.5 space-y-1">
-                <li>
-                  <span className="font-semibold text-brand-900">User:</span> melihat katalog ruangan
-                  dan mengajukan booking peminjaman.
-                </li>
-                <li>
-                  <span className="font-semibold text-brand-900">Admin Rektorat:</span> kelola master 8
-                  fakultas dan seluruh ruangan lintas gedung.
-                </li>
-                <li>
-                  <span className="font-semibold text-brand-900">Admin Fakultas:</span> kelola ruangan
-                  khusus di gedung fakultas masing-masing.
-                </li>
-              </ul>
-            </div>
           </div>
         </div>
       </main>
