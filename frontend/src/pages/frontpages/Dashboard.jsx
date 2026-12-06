@@ -1,86 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import AiAlternativeBox from '../../components/AiAlternativeBox.jsx'
-import undikshaLogo from '../../assets/logos/undiksha.png'
-import RoomCard from '../../components/RoomCard.jsx'
+import DashboardHero from '../../components/DashboardHero.jsx'
+import RoomCatalogSection from '../../components/RoomCatalogSection.jsx'
+import RoomFilters from '../../components/RoomFilters.jsx'
 import { api } from '../../utils/api.js'
 import { layoutTypes } from '../../utils/constants.js'
 
 const PAGE_SIZE = 9 // 3 kolom x 3 baris
-
-// Nomor halaman yang ditampilkan, dengan "..." kalau halamannya banyak.
-function getPageItems(current, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
-  const items = [1]
-  const start = Math.max(2, current - 1)
-  const end = Math.min(total - 1, current + 1)
-  if (start > 2) items.push('gap-start')
-  for (let i = start; i <= end; i++) items.push(i)
-  if (end < total - 1) items.push('gap-end')
-  items.push(total)
-  return items
-}
-
-function Pagination({ page, totalPages, onChange }) {
-  if (totalPages <= 1) return null
-
-  const base =
-    'inline-flex h-10 min-w-10 items-center justify-center rounded-lg border px-3 text-sm font-semibold transition-colors'
-  const idle = 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
-  const arrow = `${base} ${idle} disabled:cursor-not-allowed disabled:opacity-40`
-
-  return (
-    <nav
-      aria-label="Navigasi halaman"
-      className="mt-8 flex flex-wrap items-center justify-center gap-2"
-    >
-      <button
-        type="button"
-        onClick={() => onChange(page - 1)}
-        disabled={page === 1}
-        aria-label="Halaman sebelumnya"
-        className={arrow}
-      >
-        <span className="hidden sm:inline">Sebelumnya</span>
-        <span aria-hidden="true" className="sm:hidden">
-          ‹
-        </span>
-      </button>
-
-      {getPageItems(page, totalPages).map((item) =>
-        typeof item === 'string' ? (
-          <span key={item} aria-hidden="true" className="px-1 text-slate-400">
-            …
-          </span>
-        ) : (
-          <button
-            key={item}
-            type="button"
-            onClick={() => onChange(item)}
-            aria-label={`Halaman ${item}`}
-            aria-current={item === page ? 'page' : undefined}
-            className={`${base} ${item === page ? 'border-brand-800 bg-brand-800 text-white' : idle}`}
-          >
-            {item}
-          </button>
-        ),
-      )}
-
-      <button
-        type="button"
-        onClick={() => onChange(page + 1)}
-        disabled={page === totalPages}
-        aria-label="Halaman berikutnya"
-        className={arrow}
-      >
-        <span className="hidden sm:inline">Berikutnya</span>
-        <span aria-hidden="true" className="sm:hidden">
-          ›
-        </span>
-      </button>
-    </nav>
-  )
-}
 
 export default function Dashboard() {
   const [rooms, setRooms] = useState([])
@@ -143,20 +69,18 @@ export default function Dashboard() {
         const next = new URLSearchParams(prev)
         if (value === 'all') next.delete(key)
         else next.set(key, value)
-        if (key !== 'page') next.delete('page') // filter berubah, kembali ke halaman 1
+        if (key !== 'page') next.delete('page')
         return next
       },
       { replace: true },
     )
   }
 
-  // Filter yang disimpan di state biasa juga harus mengembalikan ke halaman 1.
   const applyFilter = (setter, value) => {
     setter(value)
     setParam('page', 'all')
   }
 
-  // Hasil sebelum filter kategori, dipakai juga untuk menghitung jumlah per kategori.
   const baseResults = useMemo(() => {
     const q = query.trim().toLowerCase()
     return rooms.filter((room) => {
@@ -222,208 +146,43 @@ export default function Dashboard() {
       ? results[0]
       : null
 
-  const chipClass = (active) =>
-    [
-      'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors',
-      active
-        ? 'border-brand-800 bg-brand-800 text-white'
-        : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400',
-    ].join(' ')
-
   return (
     <>
-      {/* Hero + pencarian */}
-      <section className="relative overflow-hidden border-b-4 border-accent-500 bg-brand-800 text-white">
-        <img
-          src={undikshaLogo}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-10 top-1/2 hidden size-56 -translate-y-1/2 lg:block xl:right-20"
-        />
-        <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-          <h1 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
-            Pilih ruangan untuk kegiatanmu
-          </h1>
-          <p className="mt-3 max-w-xl text-base text-brand-100">
-            Telusuri laboratorium, ruang kelas, ruang rapat, dan aula dari seluruh fakultas, lalu
-            kumpulkan yang kamu butuhkan dalam satu daftar booking.
-          </p>
+      <DashboardHero query={query} onQueryChange={(val) => applyFilter(setQuery, val)} />
 
-          <div className="mt-6 max-w-2xl">
-            <label htmlFor="cari" className="sr-only">
-              Cari ruangan
-            </label>
-            <input
-              id="cari"
-              type="search"
-              value={query}
-              onChange={(e) => applyFilter(setQuery, e.target.value)}
-              placeholder="Cari nama ruangan, fakultas, atau gedung"
-              className="w-full rounded-xl bg-white px-5 py-4 text-base text-slate-900 shadow-lg shadow-black/10 placeholder:text-slate-400"
-            />
-          </div>
-        </div>
-      </section>
+      <RoomFilters
+        faculties={faculties}
+        floors={floors}
+        categories={categories}
+        facultyId={facultyId}
+        floor={floor}
+        layoutType={layoutType}
+        categoryId={categoryId}
+        baseCount={baseResults.length}
+        countByCategory={countByCategory}
+        firstItem={firstItem}
+        lastItem={lastItem}
+        totalResults={results.length}
+        hasFilter={hasFilter}
+        onFacultyChange={(val) => applyFilter(setFacultyId, val)}
+        onFloorChange={(val) => setParam('floor', val)}
+        onLayoutChange={(val) => setParam('layout_type', val)}
+        onCategoryChange={(val) => applyFilter(setCategoryId, val)}
+        onReset={resetFilters}
+      />
 
-      {/* Filter fakultas dan kategori */}
-      <section aria-label="Filter ruangan" className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label htmlFor="fakultas" className="mb-1.5 block text-sm font-semibold">
-              Fakultas
-            </label>
-            <select
-              id="fakultas"
-              value={facultyId}
-              onChange={(e) => applyFilter(setFacultyId, e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium"
-            >
-              <option value="all">Semua fakultas</option>
-              {faculties.map((f) => (
-                <option key={f.faculty_id} value={f.faculty_id}>
-                  {f.code} - {f.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="lantai" className="mb-1.5 block text-sm font-semibold">
-              Lantai
-            </label>
-            <select
-              id="lantai"
-              value={floor}
-              onChange={(e) => setParam('floor', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium"
-            >
-              <option value="all">Semua lantai</option>
-              {floors.map((f) => (
-                <option key={f} value={f}>
-                  Lantai {f}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="tata-letak" className="mb-1.5 block text-sm font-semibold">
-              Tipe tata letak
-            </label>
-            <select
-              id="tata-letak"
-              value={layoutType}
-              onChange={(e) => setParam('layout_type', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium"
-            >
-              <option value="all">Semua tata letak</option>
-              {layoutTypes.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <p id="label-kategori" className="mb-1.5 text-sm font-semibold">
-            Kategori
-          </p>
-          <div role="group" aria-labelledby="label-kategori" className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-pressed={categoryId === 'all'}
-              onClick={() => applyFilter(setCategoryId, 'all')}
-              className={chipClass(categoryId === 'all')}
-            >
-              Semua
-              <span className="tabular-nums opacity-70">{baseResults.length}</span>
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c.category_id}
-                type="button"
-                aria-pressed={categoryId === String(c.category_id)}
-                onClick={() => applyFilter(setCategoryId, String(c.category_id))}
-                className={chipClass(categoryId === String(c.category_id))}
-              >
-                {c.category}
-                <span className="tabular-nums opacity-70">
-                  {countByCategory[c.category_id] ?? 0}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-6 flex items-center justify-between gap-3 border-t border-slate-200 pt-4">
-          <p className="text-sm text-slate-600" aria-live="polite">
-            Menampilkan{' '}
-            <strong className="text-slate-900">
-              {firstItem}–{lastItem}
-            </strong>{' '}
-            dari {results.length} ruangan
-          </p>
-          {hasFilter && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-sm font-semibold text-brand-800 underline-offset-4 hover:underline"
-            >
-              Reset filter
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* Daftar ruangan */}
-      <section
-        ref={listRef}
-        aria-label="Daftar ruangan"
-        className="mx-auto max-w-7xl scroll-mt-20 px-4 pb-16 pt-6 sm:px-6 lg:px-8"
-      >
-        {unavailableMatch && (
-          <AiAlternativeBox key={unavailableMatch.room_id} room={unavailableMatch} />
-        )}
-
-        {loading ? (
-          <div className="rounded-xl border border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-600">
-            Memuat daftar ruangan...
-          </div>
-        ) : loadError ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-6 py-16 text-center">
-            <h2 className="text-xl font-bold text-rose-900">Gagal memuat data ruangan</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-rose-700">
-              Pastikan server backend Laravel berjalan di alamat API yang benar, lalu muat ulang
-              halaman.
-            </p>
-          </div>
-        ) : results.length > 0 ? (
-          <>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {pagedResults.map((room) => (
-                <RoomCard key={room.room_id} room={room} />
-              ))}
-            </div>
-            <Pagination page={page} totalPages={totalPages} onChange={goToPage} />
-          </>
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-            <h2 className="text-xl font-bold">Tidak ada ruangan yang cocok</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-              Coba kata kunci lain, atau pilih fakultas dan kategori yang berbeda.
-            </p>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-5 rounded-lg bg-brand-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-900"
-            >
-              Reset filter
-            </button>
-          </div>
-        )}
-      </section>
+      <RoomCatalogSection
+        listRef={listRef}
+        loading={loading}
+        loadError={loadError}
+        unavailableMatch={unavailableMatch}
+        resultsCount={results.length}
+        pagedResults={pagedResults}
+        page={page}
+        totalPages={totalPages}
+        onPageChange={goToPage}
+        onReset={resetFilters}
+      />
     </>
   )
 }
