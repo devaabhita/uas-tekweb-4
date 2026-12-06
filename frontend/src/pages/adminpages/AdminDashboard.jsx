@@ -77,6 +77,7 @@ export default function AdminDashboard() {
 
   const handleBookingDecision = async (bookingId, status) => {
     if (!token) return
+    setError('')
     setUpdatingBookingId(bookingId)
     try {
       const res = await api.patch(
@@ -88,8 +89,8 @@ export default function AdminDashboard() {
       if (updated) {
         setBookings((prev) => prev.map((b) => (b.booking_id === bookingId ? updated : b)))
       }
-    } catch {
-      setError('Gagal memperbarui status pengajuan booking.')
+    } catch (err) {
+      setError(err.response?.data?.message || 'Gagal memperbarui status pengajuan booking.')
     } finally {
       setUpdatingBookingId(null)
     }

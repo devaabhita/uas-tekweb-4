@@ -178,4 +178,121 @@ class BookingAndUserRoleTest extends TestCase
         Sanctum::actingAs($rektorat);
         $this->getJson('/api/bookings')->assertOk()->assertJsonCount(2);
     }
+
+    public function test_booking_time_only_allows_00_or_30_minutes(): void
+    {
+        $this->seedAll();
+
+        $user = User::where('email', 'user@kampus.test')->firstOrFail();
+        $room = Room::where('status', 'available')->firstOrFail();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/bookings', [
+            'room_ids' => [$room->room_id],
+            'borrower_name' => 'Budi Mahasiswa',
+            'identity_number' => '2215051001',
+            'email' => 'user@kampus.test',
+            'phone' => '081234567890',
+            'unit' => 'BEM FIP',
+            'activity_name' => 'Rapat Pengurus',
+            'start_date' => '2026-12-10',
+            'end_date' => '2026-12-10',
+            'start_time' => '13:15',
+            'end_time' => '15:45',
+            'participants' => 20,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['start_time', 'end_time']);
+    }
+
+    public function test_user_cannot_book_overlapping_time_after_admin_approval(): void
+    {
+        $this->seedAll();
+
+        $user1 = User::where('email', 'user@kampus.test')->firstOrFail();
+        $user2 = User::create([
+            'name' => 'User Dua',
+            'email' => 'user2@kampus.test',
+            'password' => 'password123',
+            'role' => 'user',
+            'faculty_id' => null,
+        ]);
+
+        $fip = Faculty::where('code', 'FIP')->firstOrFail();
+        $room = Room::where('faculty_id', $fip->faculty_id)
+            ->where('status', 'available')
+            ->firstOrFail();
+        $adminFip = User::where('email', 'admin.fip@kampus.test')->firstOrFail();
+
+        $basePayload = [
+            'room_ids' => [$room->room_id],
+            'borrower_name' => 'Peminjam Satu',
+            'identity_number' => '2215051001',
+            'email' => 'user@kampus.test',
+            'phone' => '081234567890',
+            'unit' => 'BEM FIP',
+            'activity_name' => 'Seminar Siang',
+            'start_date' => '2026-12-15',
+            'end_date' => '2026-12-15',
+            'start_time' => '13:00',
+            'end_time' => '15:00',
+            'participants' => 20,
+        ];
+
+        // User 1 booking 13:00 - 15:00
+        Sanctum::actingAs($user1);
+        $b1 = $this->postJson('/api/bookings', $basePayload)->assertStatus(201);
+        $booking1Id = $b1->json('data.booking_id');
+
+        // User 2 juga terlanjur ajukan pending di jam 13:30 - 14:30 sebelum admin approve
+        Sanctum::actingAs($user2);
+        $b2 = $this->postJson('/api/bookings', array_merge($basePayload, [
+            'borrower_name' => 'Peminjam Dua',
+            'email' => 'user2@kampus.test',
+            'start_time' => '13:30',
+            'end_time' => '14:30',
+        ]))->assertStatus(201);
+        $booking2Id = $b2->json('data.booking_id');
+
+        // Admin FIP approve booking User 1
+        Sanctum::actingAs($adminFip);
+        $this->patchJson("/api/bookings/{$booking1Id}/status", ['status' => 'approved'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        // Admin FIP tidak boleh ikut approve booking bentrok User 2
+        $this->patchJson("/api/bookings/{$booking2Id}/status", ['status' => 'approved'])
+            ->assertStatus(422);
+
+        // Endpoint availability mengembalikan slot 13:00 - 15:00
+        $this->getJson("/api/bookings/availability?room_ids[]={$room->room_id}&start_date=2026-12-15&end_date=2026-12-15")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.start_time', '13:00')
+            ->assertJsonPath('data.0.end_time', '15:00');
+
+        // User 2 mencoba booking jam yang sama atau bertabrakan (14:00 - 16:00) -> ditolak 422
+        Sanctum::actingAs($user2);
+        $this->postJson('/api/bookings', array_merge($basePayload, [
+            'borrower_name' => 'Peminjam Dua',
+            'email' => 'user2@kampus.test',
+            'start_time' => '13:00',
+            'end_time' => '15:00',
+        ]))->assertStatus(422);
+
+        $this->postJson('/api/bookings', array_merge($basePayload, [
+            'borrower_name' => 'Peminjam Dua',
+            'email' => 'user2@kampus.test',
+            'start_time' => '14:00',
+            'end_time' => '16:00',
+        ]))->assertStatus(422);
+
+        // User 2 booking di jam yang tidak bertabrakan (15:00 - 17:00) -> berhasil 201
+        $this->postJson('/api/bookings', array_merge($basePayload, [
+            'borrower_name' => 'Peminjam Dua',
+            'email' => 'user2@kampus.test',
+            'start_time' => '15:00',
+            'end_time' => '17:00',
+        ]))->assertStatus(201);
+    }
 }

@@ -16,6 +16,7 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::apiResource('faculties', FacultyController::class)->only(['index', 'show']);
 Route::apiResource('rooms', RoomController::class)->only(['index', 'show']);
+Route::get('/bookings/availability', [BookingController::class, 'availability']);
 Route::post('/ai/recommend-alternatives', [AiController::class, 'recommendAlternatives']);
 
 // Butuh token. Pengecekan role dilakukan di dalam masing-masing Controller.

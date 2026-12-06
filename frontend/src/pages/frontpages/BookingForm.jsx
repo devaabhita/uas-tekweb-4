@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeftIcon, CheckIcon, TrashIcon } from '../../components/Icons.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
@@ -7,6 +7,13 @@ import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/con
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 const todayISO = () => new Date().toISOString().split('T')[0]
+const HALF_HOUR_REGEX = /^([01]\d|2[0-3]):(00|30)$/
+
+const TIME_OPTIONS = Array.from({ length: 48 }, (_, idx) => {
+  const hh = String(Math.floor(idx / 2)).padStart(2, '0')
+  const mm = idx % 2 === 0 ? '00' : '30'
+  return `${hh}:${mm}`
+})
 
 function readStoredUser() {
   try {
@@ -43,6 +50,50 @@ export default function BookingForm() {
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [receipt, setReceipt] = useState(null)
+  const [approvedSlots, setApprovedSlots] = useState([])
+
+  useEffect(() => {
+    if (
+      !token ||
+      rooms.length === 0 ||
+      !form.tanggalMulai ||
+      !form.tanggalSelesai ||
+      form.tanggalSelesai < form.tanggalMulai
+    ) {
+      return
+    }
+
+    let active = true
+    api
+      .get(apiPath('/bookings/availability'), {
+        params: {
+          room_ids: rooms.map((r) => r.room_id),
+          start_date: form.tanggalMulai,
+          end_date: form.tanggalSelesai,
+        },
+      })
+      .then((res) => {
+        if (!active) return
+        setApprovedSlots(Array.isArray(res.data?.data) ? res.data.data : [])
+      })
+      .catch(() => {
+        if (!active) return
+        setApprovedSlots([])
+      })
+
+    return () => {
+      active = false
+    }
+  }, [token, rooms, form.tanggalMulai, form.tanggalSelesai])
+
+  const conflictingSlot = useMemo(() => {
+    if (!form.jamMulai || !form.jamSelesai || form.jamSelesai <= form.jamMulai) return null
+    return (
+      approvedSlots.find(
+        (slot) => slot.start_time < form.jamSelesai && slot.end_time > form.jamMulai,
+      ) ?? null
+    )
+  }, [approvedSlots, form.jamMulai, form.jamSelesai])
 
   const capacityStats = useMemo(() => {
     if (rooms.length === 0) return { min: 0, total: 0 }
@@ -99,17 +150,16 @@ export default function BookingForm() {
     } else if (form.tanggalMulai && form.tanggalSelesai < form.tanggalMulai) {
       next.tanggalSelesai = 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.'
     }
-    if (!form.jamMulai) {
-      next.jamMulai = 'Jam mulai wajib diisi.'
+    if (!form.jamMulai || !HALF_HOUR_REGEX.test(form.jamMulai)) {
+      next.jamMulai = 'Jam mulai wajib dipilih (menit 00 atau 30).'
     }
-    if (!form.jamSelesai) {
-      next.jamSelesai = 'Jam selesai wajib diisi.'
-    } else if (
-      form.tanggalMulai === form.tanggalSelesai &&
-      form.jamMulai &&
-      form.jamSelesai <= form.jamMulai
-    ) {
+    if (!form.jamSelesai || !HALF_HOUR_REGEX.test(form.jamSelesai)) {
+      next.jamSelesai = 'Jam selesai wajib dipilih (menit 00 atau 30).'
+    } else if (form.jamMulai && form.jamSelesai <= form.jamMulai) {
       next.jamSelesai = 'Jam selesai harus lebih akhir daripada jam mulai.'
+    } else if (conflictingSlot) {
+      const roomNames = (conflictingSlot.rooms ?? []).map((r) => r.name).join(', ') || 'Ruangan'
+      next.jamMulai = `${roomNames} sudah dibooking dan disetujui pukul ${conflictingSlot.start_time}–${conflictingSlot.end_time}.`
     }
 
     const peserta = Number(form.jumlahPeserta)
@@ -486,15 +536,28 @@ export default function BookingForm() {
                 <label htmlFor="bf-jam-mulai" className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Jam Mulai <span className="text-rose-600">*</span>
                 </label>
-                <input
+                <select
                   id="bf-jam-mulai"
-                  type="time"
                   value={form.jamMulai}
-                  onChange={(e) => updateField('jamMulai', e.target.value)}
-                  className={`w-full rounded-lg border px-3.5 py-2 text-sm ${
+                  onChange={(e) => {
+                    updateField('jamMulai', e.target.value)
+                    setErrors((prev) => {
+                      if (!prev.jamSelesai) return prev
+                      const next = { ...prev }
+                      delete next.jamSelesai
+                      return next
+                    })
+                  }}
+                  className={`w-full rounded-lg border bg-white px-3.5 py-2 text-sm ${
                     errors.jamMulai ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
                   }`}
-                />
+                >
+                  {TIME_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
                 {errors.jamMulai && (
                   <p className="mt-1 text-xs font-medium text-rose-600">{errors.jamMulai}</p>
                 )}
@@ -504,19 +567,59 @@ export default function BookingForm() {
                 <label htmlFor="bf-jam-selesai" className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Jam Selesai <span className="text-rose-600">*</span>
                 </label>
-                <input
+                <select
                   id="bf-jam-selesai"
-                  type="time"
                   value={form.jamSelesai}
-                  onChange={(e) => updateField('jamSelesai', e.target.value)}
-                  className={`w-full rounded-lg border px-3.5 py-2 text-sm ${
+                  onChange={(e) => {
+                    updateField('jamSelesai', e.target.value)
+                    setErrors((prev) => {
+                      if (!prev.jamMulai) return prev
+                      const next = { ...prev }
+                      delete next.jamMulai
+                      return next
+                    })
+                  }}
+                  className={`w-full rounded-lg border bg-white px-3.5 py-2 text-sm ${
                     errors.jamSelesai ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
                   }`}
-                />
+                >
+                  {TIME_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
                 {errors.jamSelesai && (
                   <p className="mt-1 text-xs font-medium text-rose-600">{errors.jamSelesai}</p>
                 )}
               </div>
+
+              {approvedSlots.length > 0 && (
+                <div
+                  className={`sm:col-span-2 rounded-xl border p-3.5 text-xs ${
+                    conflictingSlot
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-amber-200 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  <p className="font-bold">
+                    {conflictingSlot
+                      ? 'Jadwal yang Anda pilih bentrok dengan booking yang sudah disetujui:'
+                      : 'Jadwal yang sudah terisi (disetujui admin) pada tanggal dipilih:'}
+                  </p>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                    {approvedSlots.map((slot) => (
+                      <li key={slot.booking_id}>
+                        <strong>{(slot.rooms ?? []).map((r) => r.name).join(', ')}</strong>:{' '}
+                        {slot.start_date === slot.end_date
+                          ? slot.start_date
+                          : `${slot.start_date} s.d. ${slot.end_date}`}{' '}
+                        pukul {slot.start_time} – {slot.end_time}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="sm:col-span-2">
                 <label htmlFor="bf-peserta" className="mb-1.5 block text-sm font-semibold text-slate-700">
