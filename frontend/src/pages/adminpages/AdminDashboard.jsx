@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { SearchIcon } from '../../components/Icons.jsx'
 import { API_URL, api } from '../../utils/api.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 import {
   defaultFacultyTheme,
   facultyLogos,
@@ -31,6 +32,11 @@ export default function AdminDashboard() {
   })()
 
   const isRektorat = role === 'rektorat'
+
+  usePageSeo({
+    title: isRektorat ? 'Dashboard Admin Rektorat' : `Dashboard Admin ${faculty?.code || 'Fakultas'}`,
+    description: 'Ringkasan data ruangan, fakultas, dan pengajuan peminjaman ruangan.',
+  })
 
   const [rooms, setRooms] = useState([])
   const [faculties, setFaculties] = useState([])

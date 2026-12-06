@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeftIcon, CheckIcon, TrashIcon } from '../../components/Icons.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { API_URL, api } from '../../utils/api.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
@@ -51,6 +52,12 @@ export default function BookingForm() {
   const [submitting, setSubmitting] = useState(false)
   const [receipt, setReceipt] = useState(null)
   const [approvedSlots, setApprovedSlots] = useState([])
+
+  usePageSeo({
+    title: 'Formulir Pengajuan Peminjaman',
+    description:
+      'Lengkapi data kegiatan, tanggal, dan jam peminjaman ruangan lintas fakultas di Undiksha.',
+  })
 
   useEffect(() => {
     if (

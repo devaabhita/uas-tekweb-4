@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { API_URL, api } from '../../utils/api.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
@@ -18,6 +19,14 @@ export default function BookingList() {
   const token = localStorage.getItem('token')
   const [myBookings, setMyBookings] = useState([])
   const [loadingBookings, setLoadingBookings] = useState(() => Boolean(token))
+
+  usePageSeo({
+    title: totalRooms > 0 ? `Daftar Booking (${totalRooms} Ruangan)` : 'Daftar Booking',
+    description:
+      totalRooms > 0
+        ? `Terdapat ${totalRooms} ruangan terpilih dalam daftar pengajuan peminjaman Anda.`
+        : 'Kelola daftar ruangan yang dipilih dan pantau status pengajuan peminjaman ruangan Undiksha.',
+  })
 
   useEffect(() => {
     if (!token) return

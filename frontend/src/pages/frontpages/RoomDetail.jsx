@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeftIcon, BuildingIcon, CheckIcon, UsersIcon } from '../../components/Icons.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { API_URL, api, parseFacilities } from '../../utils/api.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 import {
   defaultFacultyTheme,
   facultyLogos,
@@ -118,6 +119,20 @@ export default function RoomDetail() {
     const sum = reviews.reduce((acc, item) => acc + item.rating, 0)
     return (sum / reviews.length).toFixed(1)
   }, [reviews])
+
+  const seoTitle = loading
+    ? 'Memuat Detail Ruangan'
+    : notFoundError || !room
+      ? 'Ruangan Tidak Ditemukan'
+      : `${room.name}${room.faculty?.code ? ` (${room.faculty.code})` : ''}`
+
+  const seoDescription =
+    !loading && !notFoundError && room
+      ? room.description ||
+        `${room.name}${room.faculty?.name ? ` di ${room.faculty.name}` : ''}, kapasitas ${room.capacity ?? 0} orang, lantai ${room.floor ?? 1}.`
+      : 'Informasi detail fasilitas, kapasitas, dan ketersediaan ruangan kampus Undiksha.'
+
+  usePageSeo({ title: seoTitle, description: seoDescription })
 
   const handleReviewSubmit = (e) => {
     e.preventDefault()

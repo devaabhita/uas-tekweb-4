@@ -5,6 +5,7 @@ import undikshaLogo from '../../assets/logos/undiksha.png'
 import RoomCard from '../../components/RoomCard.jsx'
 import { api } from '../../utils/api.js'
 import { layoutTypes } from '../../utils/constants.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const PAGE_SIZE = 9 // 3 kolom x 3 baris
 
@@ -221,6 +222,25 @@ export default function Dashboard() {
     hasFilter && results.length > 0 && results.every((room) => room.status !== 'available')
       ? results[0]
       : null
+
+  const activeFacultyName =
+    facultyId === 'all'
+      ? null
+      : faculties.find((f) => String(f.faculty_id) === String(facultyId))?.name
+  const activeCategoryName =
+    categoryId === 'all'
+      ? null
+      : categories.find((c) => String(c.category_id) === String(categoryId))?.category
+
+  const seoTitle = query.trim()
+    ? `Cari "${query.trim()}"`
+    : [activeCategoryName, activeFacultyName].filter(Boolean).join(' - ') || 'Daftar Ruangan'
+
+  const seoDescription = hasFilter
+    ? `Menampilkan ${results.length} ruangan${activeFacultyName ? ` di ${activeFacultyName}` : ''}${activeCategoryName ? ` kategori ${activeCategoryName}` : ''} yang dapat dipinjam di Undiksha.`
+    : 'Telusuri laboratorium, ruang kelas, ruang rapat, dan aula dari 8 fakultas Undiksha untuk pengajuan peminjaman ruangan.'
+
+  usePageSeo({ title: seoTitle, description: seoDescription })
 
   const chipClass = (active) =>
     [

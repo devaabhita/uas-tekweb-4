@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { PlusIcon, SearchIcon, TrashIcon, XIcon } from '../../components/Icons.jsx'
 import { API_URL, api, parseFacilities } from '../../utils/api.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 import { defaultFacultyTheme, facultyTheme, layoutTypes } from '../../utils/constants.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
@@ -43,6 +44,11 @@ export default function RoomManage() {
 
   const isRektorat = role === 'rektorat'
   const myFacultyId = faculty?.faculty_id ?? faculty?.id ?? ''
+
+  usePageSeo({
+    title: isRektorat ? 'Kelola Semua Ruangan' : `Kelola Ruangan ${faculty?.code || 'Fakultas'}`,
+    description: 'Tambah, ubah, dan kelola data serta foto ruangan fakultas.',
+  })
 
   const [rooms, setRooms] = useState([])
   const [faculties, setFaculties] = useState([])
