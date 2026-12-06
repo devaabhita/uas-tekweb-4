@@ -58,4 +58,38 @@ class RoomApiTest extends TestCase
                 ],
             ]);
     }
+
+    public function test_admins_can_create_rooms_and_see_ftk_rooms(): void
+    {
+        $this->seed([
+            FacultySeeder::class,
+            CategorySeeder::class,
+            UserSeeder::class,
+            RoomSeeder::class,
+        ]);
+
+        $ftk = Faculty::where('code', 'FTK')->firstOrFail();
+        $category = Category::firstOrFail();
+        $adminFtk = User::where('email', 'admin.ftk@kampus.test')->firstOrFail();
+
+        Sanctum::actingAs($adminFtk);
+
+        $this->postJson('/api/rooms', [
+            'category_id' => $category->category_id,
+            'name' => 'Laboratorium Robotika FTK',
+            'capacity' => 35,
+            'floor' => 2,
+            'layout_type' => 'praktikum',
+            'status' => 'available',
+            'facilities' => 'AC, Wi-Fi',
+            'description' => 'Lab baru FTK',
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.faculty_id', $ftk->faculty_id)
+            ->assertJsonPath('data.name', 'Laboratorium Robotika FTK');
+
+        $this->getJson('/api/rooms?per_page=1000')
+            ->assertOk()
+            ->assertJsonCount(33, 'data');
+    }
 }
