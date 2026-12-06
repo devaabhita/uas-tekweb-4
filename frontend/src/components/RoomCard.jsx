@@ -8,7 +8,20 @@ import {
 } from '../utils/constants.js'
 
 export default function RoomCard({ room }) {
+<<<<<<< HEAD
   const { addRoom, removeRoom, isSelected } = useBooking()
+=======
+  const navigate = useNavigate()
+  const { addRoom, removeRoom, isSelected } = useBooking()
+
+  const handleSelect = () => {
+    if (!localStorage.getItem('token')) {
+      navigate('/login')
+      return
+    }
+    addRoom(room)
+  }
+>>>>>>> 83d067d5d6ccb8fd4684fb8d14b935adf2c32aa3
 
   const selected = isSelected(room.room_id)
   const available = room.status === 'available'
@@ -127,7 +140,11 @@ export default function RoomCard({ room }) {
           ) : (
             <button
               type="button"
+<<<<<<< HEAD
               onClick={() => addRoom(room)}
+=======
+              onClick={handleSelect}
+>>>>>>> 83d067d5d6ccb8fd4684fb8d14b935adf2c32aa3
               disabled={!available}
               className="whitespace-nowrap rounded-lg bg-brand-800 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
             >

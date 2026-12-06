@@ -67,7 +67,7 @@ export default function RoomManage() {
   const fetchAll = useCallback(async () => {
     try {
       const [roomsRes, facultiesRes, categoriesRes] = await Promise.all([
-        api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
+        api.get(apiPath('/rooms')),
         api.get(apiPath('/faculties')),
         api.get(apiPath('/categories')),
       ])
@@ -85,7 +85,7 @@ export default function RoomManage() {
     let active = true
 
     Promise.all([
-      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
+      api.get(apiPath('/rooms')),
       api.get(apiPath('/faculties')),
       api.get(apiPath('/categories')),
     ])

@@ -61,7 +61,7 @@ export default function RoomDetail() {
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const { removeRoom, isSelected, totalRooms } = useBooking()
+  const { addRoom, removeRoom, isSelected, totalRooms } = useBooking()
 
   const initialStateRoom = location.state?.room ?? null
   const [room, setRoom] = useState(initialStateRoom)
@@ -359,7 +359,13 @@ export default function RoomDetail() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => navigate('/login')}
+                  onClick={() => {
+                    if (!localStorage.getItem('token')) {
+                      navigate('/login', { state: { from: location } })
+                      return
+                    }
+                    addRoom(normalizedRoom)
+                  }}
                   disabled={!available}
                   className="rounded-xl bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                 >

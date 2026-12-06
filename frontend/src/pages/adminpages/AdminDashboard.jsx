@@ -47,7 +47,7 @@ export default function AdminDashboard() {
     let active = true
 
     Promise.all([
-      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
+      api.get(apiPath('/rooms')),
       api.get(apiPath('/faculties')),
       api.get(apiPath('/categories')),
       token
