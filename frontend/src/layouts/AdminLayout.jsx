@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import { useBooking } from '../utils/BookingContext.jsx'
 import { API_URL, api } from '../utils/api.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
@@ -16,6 +17,7 @@ function readStoredJson(key, fallback = null) {
 
 export default function AdminLayout() {
   const navigate = useNavigate()
+  const { clearRooms } = useBooking()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -72,6 +74,7 @@ export default function AdminLayout() {
           localStorage.removeItem('role')
           localStorage.removeItem('faculty')
           localStorage.removeItem('user')
+          clearRooms()
           setToken(null)
         }
       })
@@ -79,7 +82,7 @@ export default function AdminLayout() {
     return () => {
       active = false
     }
-  }, [token])
+  }, [token, clearRooms])
 
   if (!token) {
     return <Navigate to="/login" replace />
@@ -103,6 +106,7 @@ export default function AdminLayout() {
       localStorage.removeItem('role')
       localStorage.removeItem('faculty')
       localStorage.removeItem('user')
+      clearRooms()
       setToken(null)
       navigate('/login', { replace: true })
     }

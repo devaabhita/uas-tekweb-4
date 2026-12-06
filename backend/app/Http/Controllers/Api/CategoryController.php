@@ -7,8 +7,6 @@ use App\Models\Category;
 
 class CategoryController extends Controller
 {
-    // GET /api/categories (publik)
-    // Mengembalikan array: [{ "category_id": 1, "category": "Laboratorium" }, ...]
     public function index()
     {
         return response()->json(

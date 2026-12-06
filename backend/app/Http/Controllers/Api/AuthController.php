@@ -10,7 +10,6 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    // POST /api/login -> token Bearer Sanctum + role + data fakultas
     public function login(Request $request)
     {
         $request->validate([
@@ -38,7 +37,6 @@ class AuthController extends Controller
         ]);
     }
 
-    // POST /api/register -> buat akun role 'user' + token Bearer Sanctum
     public function register(Request $request)
     {
         $validated = $request->validate([
@@ -67,13 +65,11 @@ class AuthController extends Controller
         ], 201);
     }
 
-    // GET /api/profile (butuh token)
     public function profile(Request $request)
     {
         return response()->json($request->user()->load('faculty'));
     }
 
-    // POST /api/logout (butuh token) -> hapus token yang sedang dipakai
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();

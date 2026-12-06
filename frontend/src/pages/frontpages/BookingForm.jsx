@@ -9,7 +9,13 @@ import { ArrowLeftIcon } from '../../components/Icons.jsx'
 import { useBookingAvailability } from '../../hooks/useBookingAvailability.js'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { API_URL, api } from '../../utils/api.js'
-import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
+import {
+  buildBookingPayload,
+  initialBookingForm,
+  readStoredUser,
+  todayISO,
+  validateBookingForm,
+} from '../../utils/bookingValidation.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 
@@ -24,59 +30,12 @@ export default function BookingForm() {
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [receipt, setReceipt] = useState(null)
-  const [approvedSlots, setApprovedSlots] = useState([])
 
-  useEffect(() => {
-    if (
-      !token ||
-      rooms.length === 0 ||
-      !form.tanggalMulai ||
-      !form.tanggalSelesai ||
-      form.tanggalSelesai < form.tanggalMulai
-    ) {
-      return
-    }
-
-    let active = true
-    api
-      .get(apiPath('/bookings/availability'), {
-        params: {
-          room_ids: rooms.map((r) => r.room_id),
-          start_date: form.tanggalMulai,
-          end_date: form.tanggalSelesai,
-        },
-      })
-      .then((res) => {
-        if (!active) return
-        setApprovedSlots(Array.isArray(res.data?.data) ? res.data.data : [])
-      })
-      .catch(() => {
-        if (!active) return
-        setApprovedSlots([])
-      })
-
-    return () => {
-      active = false
-    }
-  }, [token, rooms, form.tanggalMulai, form.tanggalSelesai])
-
-  const conflictingSlot = useMemo(() => {
-    if (!form.jamMulai || !form.jamSelesai || form.jamSelesai <= form.jamMulai) return null
-    return (
-      approvedSlots.find(
-        (slot) => slot.start_time < form.jamSelesai && slot.end_time > form.jamMulai,
-      ) ?? null
-    )
-  }, [approvedSlots, form.jamMulai, form.jamSelesai])
-
-  const capacityStats = useMemo(() => {
-    if (rooms.length === 0) return { min: 0, total: 0 }
-    const caps = rooms.map((r) => Number(r.capacity) || 0)
-    return {
-      min: Math.min(...caps),
-      total: caps.reduce((sum, c) => sum + c, 0),
-    }
-  }, [rooms])
+  const { approvedSlots, conflictingSlot, capacityStats } = useBookingAvailability(
+    token,
+    rooms,
+    form,
+  )
 
   if (!token) {
     return <Navigate to="/login" state={{ from: location }} replace />
@@ -127,6 +86,7 @@ export default function BookingForm() {
         localStorage.removeItem('role')
         localStorage.removeItem('faculty')
         localStorage.removeItem('user')
+        clearRooms()
         navigate('/login', { state: { from: location }, replace: true })
         return
       }

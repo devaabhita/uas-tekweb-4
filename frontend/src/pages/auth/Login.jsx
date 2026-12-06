@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import undikshaLogo from '../../assets/logos/undiksha.png'
+import { useBooking } from '../../utils/BookingContext.jsx'
 import { API_URL, api } from '../../utils/api.js'
 import { APP_NAME } from '../../utils/constants.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
@@ -11,6 +12,7 @@ const isAdminRole = (role) => role === 'rektorat' || role === 'admin_fakultas'
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { syncSessionForUser } = useBooking()
   const existingToken = localStorage.getItem('token')
   const existingRole = localStorage.getItem('role') || ''
 
@@ -79,6 +81,7 @@ export default function Login() {
       localStorage.setItem('role', role)
       localStorage.setItem('faculty', JSON.stringify(faculty))
       localStorage.setItem('user', JSON.stringify(user))
+      syncSessionForUser(user?.id)
 
       const target = isAdminRole(role)
         ? fromPath.startsWith('/admin')

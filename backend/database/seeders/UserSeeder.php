@@ -8,19 +8,16 @@ use Illuminate\Database\Seeder;
 
 class UserSeeder extends Seeder
 {
-    // Harus dijalankan setelah FacultySeeder (butuh faculty_id)
     public function run(): void
     {
-        // 1 akun Rektorat (akses penuh, tidak terikat fakultas)
         User::create([
             'name' => 'Admin Rektorat',
             'email' => 'rektorat@kampus.test',
-            'password' => 'password123', // di-hash otomatis oleh cast pada model User
+            'password' => 'password123',
             'role' => 'rektorat',
             'faculty_id' => null,
         ]);
 
-        // 1 akun user biasa (peminjam: lihat katalog & ajukan booking)
         User::create([
             'name' => 'User Peminjam',
             'email' => 'user@kampus.test',
@@ -29,7 +26,6 @@ class UserSeeder extends Seeder
             'faculty_id' => null,
         ]);
 
-        // 1 akun admin untuk setiap fakultas, mis. admin.fip@kampus.test
         foreach (Faculty::all() as $faculty) {
             User::create([
                 'name' => 'Admin ' . $faculty->code,

@@ -2,41 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import BookingHistory from '../../components/BookingHistory.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
-import { API_URL, api } from '../../utils/api.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 
 export default function BookingList() {
   const { rooms, totalRooms, removeRoom, clearRooms } = useBooking()
   const [confirmClear, setConfirmClear] = useState(false)
   const token = localStorage.getItem('token')
-  const [myBookings, setMyBookings] = useState([])
-  const [loadingBookings, setLoadingBookings] = useState(() => Boolean(token))
-
-  useEffect(() => {
-    if (!token) return
-    let active = true
-
-    api
-      .get(apiPath('/bookings'), {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      .then((res) => {
-        if (!active) return
-        setMyBookings(Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
-      })
-      .catch(() => {
-        if (!active) return
-        setMyBookings([])
-      })
-      .finally(() => {
-        if (!active) return
-        setLoadingBookings(false)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [token])
 
   const handleClear = () => {
     clearRooms()
@@ -166,7 +137,7 @@ export default function BookingList() {
         </div>
       )}
 
-      <BookingHistory token={token} />
+      <BookingHistory key={token ?? 'guest'} token={token} />
     </div>
   )
 }

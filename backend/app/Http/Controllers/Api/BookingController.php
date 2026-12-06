@@ -12,8 +12,6 @@ use Illuminate\Support\Str;
 
 class BookingController extends Controller
 {
-    // GET /api/bookings/availability?room_ids[]=1&start_date=2026-12-10&end_date=2026-12-10
-    // Mengembalikan slot jadwal yang sudah disetujui ('approved') untuk ruangan & tanggal tertentu.
     public function availability(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -51,7 +49,6 @@ class BookingController extends Controller
         return response()->json(['data' => $bookings]);
     }
 
-    // GET /api/bookings (butuh token)
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -64,7 +61,6 @@ class BookingController extends Controller
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')));
 
         if ($user->isRektorat()) {
-            // Rektorat melihat seluruh pengajuan lintas fakultas
         } elseif ($user->isAdmin()) {
             $query->whereHas('rooms', fn ($q) => $q->where('faculty_id', $user->faculty_id));
         } else {
@@ -74,7 +70,6 @@ class BookingController extends Controller
         return response()->json($query->latest('booking_id')->get());
     }
 
-    // POST /api/bookings (butuh token)
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -170,7 +165,6 @@ class BookingController extends Controller
         ], 201);
     }
 
-    // PATCH /api/bookings/{booking}/status (khusus admin_fakultas atau rektorat)
     public function updateStatus(Request $request, Booking $booking): JsonResponse
     {
         $user = $request->user();

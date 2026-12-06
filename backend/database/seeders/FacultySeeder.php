@@ -9,7 +9,6 @@ class FacultySeeder extends Seeder
 {
     public function run(): void
     {
-        // Data contoh: 8 fakultas dan 8 gedung. Ganti sesuai kebutuhan tim.
         $faculties = [
             ['Fakultas Ilmu Pendidikan', 'FIP', 'Gedung FIP'],
             ['Fakultas Bahasa dan Seni', 'FBS', 'Gedung FBS'],

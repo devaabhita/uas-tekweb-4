@@ -27,7 +27,7 @@ function readAuth() {
 }
 
 export default function Navbar() {
-  const { totalRooms } = useBooking()
+  const { totalRooms, clearRooms } = useBooking()
   const navigate = useNavigate()
   const [auth, setAuth] = useState(readAuth)
 
@@ -49,6 +49,7 @@ export default function Navbar() {
       localStorage.removeItem('role')
       localStorage.removeItem('faculty')
       localStorage.removeItem('user')
+      clearRooms()
       setAuth({ token: null, role: '', user: null })
       navigate('/', { replace: true })
     }
