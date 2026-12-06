@@ -112,7 +112,6 @@ export const layoutTypes = [
   { value: PRAKTIKUM, label: 'Praktikum' },
 ]
 
-// Tiap ruangan ditulis dua baris:
 // [faculty_id, category_id, nama, kapasitas, status, deskripsi,
 //   lantai, layout_type, [fasilitas]]
 // prettier-ignore

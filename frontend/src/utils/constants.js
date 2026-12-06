@@ -21,10 +21,10 @@ export const facultyLogos = {
 }
 
 export const facultyTheme = {
-  FIP: { bg: '#E6ECF7', fg: '#1F2F6B' },
+  FIP: { bg: '#E5E7EB', fg: '#374151' },
   FBS: { bg: '#FFF4C2', fg: '#2B2B2B' },
   FMIPA: { bg: '#DDF3E4', fg: '#14663A' },
-  FTK: { bg: '#E4E8F3', fg: '#14214F' },
+  FTK: { bg: '#162654', fg: '#FFFFFF' },
   FOK: { bg: '#F6E1E1', fg: '#6E1414' },
   FE: { bg: '#FFE9D6', fg: '#B94A00' },
   FHIS: { bg: '#DDEEFA', fg: '#0E5A91' },
