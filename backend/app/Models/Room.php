@@ -30,13 +30,11 @@ class Room extends Model
         ];
     }
 
-    // Setiap ruangan dimiliki oleh satu kategori
     public function category()
     {
         return $this->belongsTo(Category::class, 'category_id', 'category_id');
     }
 
-    // Setiap ruangan berada di satu fakultas/gedung
     public function faculty()
     {
         return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');

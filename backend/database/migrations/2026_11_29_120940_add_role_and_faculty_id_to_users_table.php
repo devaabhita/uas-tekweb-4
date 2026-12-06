@@ -6,8 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    // Menambah role dan faculty_id ke tabel users bawaan Laravel.
-    // faculty_id kosong (null) untuk role 'rektorat'.
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {

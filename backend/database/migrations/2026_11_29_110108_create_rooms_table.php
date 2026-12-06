@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    // Tabel ruangan. Harus dibuat SETELAH tabel categories (ada foreign key).
     public function up(): void
     {
         Schema::create('rooms', function (Blueprint $table) {
@@ -21,9 +20,8 @@ return new class extends Migration
             $table->integer('floor')->default(1);
             $table->string('layout_type', 50)->default('klasikal');
             $table->text('facilities')->nullable();
-            // status ketersediaan: 'available' | 'unavailable'
             $table->string('status', 20)->default('available');
-            $table->string('img')->nullable(); // path di storage/app/public/rooms
+            $table->string('img')->nullable();
             $table->timestamps();
         });
     }

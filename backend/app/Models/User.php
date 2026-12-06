@@ -9,7 +9,6 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    // HasApiTokens wajib ada agar bisa memanggil createToken() (Sanctum)
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
@@ -29,11 +28,10 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
-            'password' => 'hashed', // otomatis di-hash saat disimpan
+            'password' => 'hashed',
         ];
     }
 
-    // Akun ini milik satu fakultas (null jika role = rektorat)
     public function faculty()
     {
         return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');

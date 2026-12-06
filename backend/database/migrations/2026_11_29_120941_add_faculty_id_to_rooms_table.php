@@ -6,8 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    // Setiap ruangan milik satu fakultas/gedung.
-    // Jalankan dengan migrate:fresh --seed (kolom ini wajib diisi, tidak boleh kosong).
     public function up(): void
     {
         Schema::table('rooms', function (Blueprint $table) {
