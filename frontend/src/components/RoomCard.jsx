@@ -10,7 +10,15 @@ import {
 
 export default function RoomCard({ room }) {
   const navigate = useNavigate()
-  const { removeRoom, isSelected } = useBooking()
+  const { addRoom, removeRoom, isSelected } = useBooking()
+
+  const handleSelect = () => {
+    if (!localStorage.getItem('token')) {
+      navigate('/login')
+      return
+    }
+    addRoom(room)
+  }
 
   const selected = isSelected(room.room_id)
   const available = room.status === 'available'
@@ -126,7 +134,7 @@ export default function RoomCard({ room }) {
           ) : (
             <button
               type="button"
-              onClick={() => navigate('/login')}
+              onClick={handleSelect}
               disabled={!available}
               className="whitespace-nowrap rounded-lg bg-brand-800 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
             >
