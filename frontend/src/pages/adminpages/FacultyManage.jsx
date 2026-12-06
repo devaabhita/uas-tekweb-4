@@ -34,7 +34,7 @@ export default function FacultyManage() {
     try {
       const [facRes, roomRes] = await Promise.all([
         api.get(apiPath('/faculties')),
-        api.get(apiPath('/rooms?per_page=100')),
+        api.get(apiPath('/rooms')),
       ])
       setFaculties(unwrap(facRes))
       setRooms(unwrap(roomRes))
@@ -49,7 +49,7 @@ export default function FacultyManage() {
     if (!isRektorat) return
     let active = true
 
-    Promise.all([api.get(apiPath('/faculties')), api.get(apiPath('/rooms?per_page=100'))])
+    Promise.all([api.get(apiPath('/faculties')), api.get(apiPath('/rooms'))])
       .then(([facRes, roomRes]) => {
         if (!active) return
         setFaculties(unwrap(facRes))

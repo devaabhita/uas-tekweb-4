@@ -42,7 +42,7 @@ class RoomController extends Controller
                 $q->where('status', $request->string('status'));
             });
 
-        $perPage = min(max($request->integer('per_page', 10), 1), 100);
+        $perPage = min(max($request->integer('per_page', 100), 1), 1000);
         $rooms = $query->orderBy('room_id')->paginate($perPage);
 
         return RoomResource::collection($rooms);

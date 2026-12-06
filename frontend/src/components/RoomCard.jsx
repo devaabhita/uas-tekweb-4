@@ -53,7 +53,10 @@ export default function RoomCard({ room }) {
           />
         )}
         <span className="font-display text-3xl font-bold leading-none">{room.faculty?.code}</span>
-        <span className="absolute right-3 top-3 rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold">
+        <span
+          className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold"
+          style={{ color: theme.fg === '#FFFFFF' ? theme.bg : theme.fg }}
+        >
           {room.category?.category}
         </span>
       </div>
