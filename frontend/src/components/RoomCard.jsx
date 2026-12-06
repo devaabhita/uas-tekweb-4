@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom'
 import { useBooking } from '../utils/BookingContext.jsx'
 import { parseFacilities } from '../utils/api.js'
 import {
@@ -8,7 +9,8 @@ import {
 } from '../utils/constants.js'
 
 export default function RoomCard({ room }) {
-  const { addRoom, removeRoom, isSelected } = useBooking()
+  const navigate = useNavigate()
+  const { removeRoom, isSelected } = useBooking()
 
   const selected = isSelected(room.room_id)
   const available = room.status === 'available'
@@ -127,7 +129,7 @@ export default function RoomCard({ room }) {
           ) : (
             <button
               type="button"
-              onClick={() => addRoom(room)}
+              onClick={() => navigate('/login')}
               disabled={!available}
               className="whitespace-nowrap rounded-lg bg-brand-800 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
             >

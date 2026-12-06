@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeftIcon, BuildingIcon, CheckIcon, UsersIcon } from '../../components/Icons.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { API_URL, api, parseFacilities } from '../../utils/api.js'
@@ -60,7 +60,8 @@ function StarRow({ value, size = 'size-4' }) {
 export default function RoomDetail() {
   const { id } = useParams()
   const location = useLocation()
-  const { addRoom, removeRoom, isSelected, totalRooms } = useBooking()
+  const navigate = useNavigate()
+  const { removeRoom, isSelected, totalRooms } = useBooking()
 
   const initialStateRoom = location.state?.room ?? null
   const [room, setRoom] = useState(initialStateRoom)
@@ -358,7 +359,7 @@ export default function RoomDetail() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => addRoom(normalizedRoom)}
+                  onClick={() => navigate('/login')}
                   disabled={!available}
                   className="rounded-xl bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                 >
