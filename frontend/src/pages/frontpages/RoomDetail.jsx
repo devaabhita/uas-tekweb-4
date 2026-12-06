@@ -4,7 +4,13 @@ import { ArrowLeftIcon } from '../../components/Icons.jsx'
 import RoomDetailCard from '../../components/RoomDetailCard.jsx'
 import RoomReviews from '../../components/RoomReviews.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
-import { API_URL, api } from '../../utils/api.js'
+import { API_URL, api, parseFacilities } from '../../utils/api.js'
+import {
+  defaultFacultyTheme,
+  facultyLogos,
+  facultyTheme,
+  layoutTypes,
+} from '../../utils/constants.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 
@@ -79,6 +85,41 @@ export default function RoomDetail() {
     const sum = reviews.reduce((acc, item) => acc + item.rating, 0)
     return (sum / reviews.length).toFixed(1)
   }, [reviews])
+
+  const handleReviewSubmit = (e) => {
+    e.preventDefault()
+    setReviewError('')
+    setReviewSubmitted(false)
+
+    if (reviewerName.trim().length < 2) {
+      setReviewError('Nama pengulas minimal 2 karakter.')
+      return
+    }
+    if (commentInput.trim().length < 8) {
+      setReviewError('Ulasan minimal 8 karakter agar informatif.')
+      return
+    }
+
+    const newReview = {
+      id: Date.now(),
+      author: reviewerName.trim(),
+      unit: reviewerUnit.trim() || 'Civitas Akademika',
+      rating: ratingInput,
+      comment: commentInput.trim(),
+      date: new Date().toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+    }
+
+    setReviews((prev) => [newReview, ...prev])
+    setReviewerName('')
+    setReviewerUnit('')
+    setRatingInput(5)
+    setCommentInput('')
+    setReviewSubmitted(true)
+  }
 
   if (loading) {
     return (

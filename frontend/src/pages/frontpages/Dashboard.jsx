@@ -5,6 +5,7 @@ import RoomCatalogSection from '../../components/RoomCatalogSection.jsx'
 import RoomFilters from '../../components/RoomFilters.jsx'
 import { api } from '../../utils/api.js'
 import { layoutTypes } from '../../utils/constants.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const PAGE_SIZE = 9 // 3 kolom x 3 baris
 
@@ -145,6 +146,14 @@ export default function Dashboard() {
     hasFilter && results.length > 0 && results.every((room) => room.status !== 'available')
       ? results[0]
       : null
+
+  const chipClass = (active) =>
+    [
+      'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors',
+      active
+        ? 'border-brand-800 bg-brand-800 text-white'
+        : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400',
+    ].join(' ')
 
   return (
     <>

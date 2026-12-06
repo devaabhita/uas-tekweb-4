@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { PlusIcon, SearchIcon, TrashIcon, XIcon } from '../../components/Icons.jsx'
 import { API_URL, api } from '../../utils/api.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
@@ -14,6 +15,11 @@ export default function FacultyManage() {
   const token = outlet.token || localStorage.getItem('token') || ''
   const role = outlet.role || localStorage.getItem('role') || ''
   const isRektorat = role === 'rektorat'
+
+  usePageSeo({
+    title: 'Kelola Fakultas',
+    description: 'Kelola daftar fakultas dan gedung di lingkungan Undiksha.',
+  })
 
   const [faculties, setFaculties] = useState([])
   const [rooms, setRooms] = useState([])

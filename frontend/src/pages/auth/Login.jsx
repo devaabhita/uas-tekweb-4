@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import undikshaLogo from '../../assets/logos/undiksha.png'
 import { API_URL, api } from '../../utils/api.js'
 import { APP_NAME } from '../../utils/constants.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 const isAdminRole = (role) => role === 'rektorat' || role === 'admin_fakultas'
@@ -20,6 +21,12 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+
+  usePageSeo({
+    title: mode === 'register' ? 'Daftar Akun' : 'Masuk',
+    description:
+      'Masuk ke Ruang Kampus Undiksha untuk mengajukan peminjaman ruangan atau mengelola data ruangan fakultas.',
+  })
 
   if (existingToken) {
     return <Navigate to={isAdminRole(existingRole) ? '/admin' : '/'} replace />
