@@ -99,9 +99,9 @@ export default function Login() {
               <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-2xl bg-brand-50 p-2.5">
                 <img src={undikshaLogo} alt="" className="size-full object-contain" />
               </div>
-              <h1 className="font-display text-2xl font-bold text-slate-900">Masuk Panel Admin</h1>
+              <h1 className="font-display text-2xl font-bold text-slate-900">Halaman Login</h1>
               <p className="mt-1.5 text-sm text-slate-600">
-                Gunakan akun Admin Fakultas atau Admin Rektorat untuk mengelola ruangan.
+                Gunakan akun Anda Untuk Masuk.
               </p>
             </div>
 
@@ -125,7 +125,7 @@ export default function Login() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin.ftk@kampus.test"
+                  placeholder="Masukkan email anda"
                   className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
                   required
                 />
@@ -161,23 +161,11 @@ export default function Login() {
                 disabled={submitting}
                 className="mt-2 w-full rounded-lg bg-brand-800 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-brand-400"
               >
-                {submitting ? 'Memproses login...' : 'Masuk ke Dashboard'}
+                {submitting ? 'Memproses login...' : 'Masuk'}
               </button>
             </form>
 
-            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-              <p className="font-semibold text-slate-800">Info akses role:</p>
-              <ul className="mt-1.5 space-y-1">
-                <li>
-                  <span className="font-semibold text-brand-900">Admin Rektorat:</span> kelola master 8
-                  fakultas dan seluruh ruangan lintas gedung.
-                </li>
-                <li>
-                  <span className="font-semibold text-brand-900">Admin Fakultas:</span> kelola ruangan
-                  khusus di gedung fakultas masing-masing.
-                </li>
-              </ul>
-            </div>
+            
           </div>
         </div>
       </main>
