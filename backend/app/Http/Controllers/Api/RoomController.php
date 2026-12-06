@@ -58,6 +58,7 @@ class RoomController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
+        abort_unless($user->isAdmin(), 403, 'Hanya admin yang boleh mengelola ruangan.');
         $validated = $this->validateRoom($request, $user);
 
         // Jika bukan rektorat, paksa faculty_id mengikuti akun admin_fakultas
@@ -136,10 +137,12 @@ class RoomController extends Controller
         ]);
     }
 
-    // Tolak dengan 403 jika admin_fakultas mencoba ubah/hapus ruangan fakultas lain
+    // Tolak dengan 403 jika bukan admin, atau admin_fakultas mencoba ubah/hapus ruangan fakultas lain
     private function authorizeRoomAccess(Request $request, Room $room): void
     {
         $user = $request->user();
+
+        abort_unless($user->isAdmin(), 403, 'Hanya admin yang boleh mengelola ruangan.');
 
         if ($user->isRektorat()) {
             return;

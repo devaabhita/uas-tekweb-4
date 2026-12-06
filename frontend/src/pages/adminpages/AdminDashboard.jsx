@@ -12,8 +12,15 @@ import {
 const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 const unwrap = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
 
+const bookingStatusBadge = {
+  pending: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-800' },
+  approved: { label: 'Disetujui', cls: 'bg-emerald-50 text-emerald-700' },
+  rejected: { label: 'Ditolak', cls: 'bg-rose-50 text-rose-700' },
+}
+
 export default function AdminDashboard() {
   const outlet = useOutletContext() || {}
+  const token = outlet.token || localStorage.getItem('token') || ''
   const role = outlet.role || localStorage.getItem('role') || ''
   const faculty = outlet.faculty ?? (() => {
     try {
@@ -28,6 +35,8 @@ export default function AdminDashboard() {
   const [rooms, setRooms] = useState([])
   const [faculties, setFaculties] = useState([])
   const [categories, setCategories] = useState([])
+  const [bookings, setBookings] = useState([])
+  const [updatingBookingId, setUpdatingBookingId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -41,12 +50,16 @@ export default function AdminDashboard() {
       api.get(apiPath('/rooms')),
       api.get(apiPath('/faculties')),
       api.get(apiPath('/categories')),
+      token
+        ? api.get(apiPath('/bookings'), { headers: { Authorization: `Bearer ${token}` } })
+        : Promise.resolve({ data: [] }),
     ])
-      .then(([roomsRes, facultiesRes, categoriesRes]) => {
+      .then(([roomsRes, facultiesRes, categoriesRes, bookingsRes]) => {
         if (!active) return
         setRooms(unwrap(roomsRes))
         setFaculties(unwrap(facultiesRes))
         setCategories(unwrap(categoriesRes))
+        setBookings(unwrap(bookingsRes))
       })
       .catch(() => {
         if (!active) return
@@ -60,7 +73,27 @@ export default function AdminDashboard() {
     return () => {
       active = false
     }
-  }, [])
+  }, [token])
+
+  const handleBookingDecision = async (bookingId, status) => {
+    if (!token) return
+    setUpdatingBookingId(bookingId)
+    try {
+      const res = await api.patch(
+        apiPath(`/bookings/${bookingId}/status`),
+        { status },
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+      const updated = res.data?.data
+      if (updated) {
+        setBookings((prev) => prev.map((b) => (b.booking_id === bookingId ? updated : b)))
+      }
+    } catch {
+      setError('Gagal memperbarui status pengajuan booking.')
+    } finally {
+      setUpdatingBookingId(null)
+    }
+  }
 
   const scopedRooms = useMemo(() => {
     if (isRektorat) return rooms
@@ -465,6 +498,99 @@ export default function AdminDashboard() {
                           <span className={`size-1.5 rounded-full ${available ? 'bg-emerald-500' : 'bg-rose-500'}`} />
                           {available ? 'Tersedia' : 'Tidak tersedia'}
                         </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
+
+      {/* Tabel Pengajuan Booking */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-200 px-6 py-4">
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            Pengajuan Peminjaman Ruangan ({bookings.length})
+          </h2>
+          <p className="text-xs text-slate-500">
+            Daftar pengajuan booking dari user sesuai cakupan akses Anda.
+          </p>
+        </div>
+
+        <div className="overflow-x-auto">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-slate-500">Memuat pengajuan booking...</div>
+          ) : bookings.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">
+              Belum ada pengajuan peminjaman masuk.
+            </div>
+          ) : (
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th className="px-6 py-3.5">Kode</th>
+                  <th className="px-6 py-3.5">Peminjam</th>
+                  <th className="px-6 py-3.5">Kegiatan & Jadwal</th>
+                  <th className="px-6 py-3.5">Ruangan</th>
+                  <th className="px-6 py-3.5">Status</th>
+                  <th className="px-6 py-3.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bookings.map((item) => {
+                  const badge = bookingStatusBadge[item.status] ?? bookingStatusBadge.pending
+                  const busy = updatingBookingId === item.booking_id
+                  return (
+                    <tr key={item.booking_id} className="hover:bg-slate-50/70">
+                      <td className="px-6 py-3.5 font-mono text-xs font-bold text-brand-800">
+                        {item.booking_code}
+                      </td>
+                      <td className="px-6 py-3.5">
+                        <p className="font-semibold text-slate-900">{item.borrower_name}</p>
+                        <p className="text-xs text-slate-500">
+                          {item.identity_number} · {item.unit}
+                        </p>
+                      </td>
+                      <td className="px-6 py-3.5">
+                        <p className="font-semibold text-slate-900">{item.activity_name}</p>
+                        <p className="text-xs text-slate-500">
+                          {item.start_date} s.d. {item.end_date} ({item.start_time?.slice(0, 5)}–
+                          {item.end_time?.slice(0, 5)})
+                        </p>
+                      </td>
+                      <td className="px-6 py-3.5 text-xs text-slate-700">
+                        {(item.rooms ?? []).map((r) => r.name).join(', ') || '-'}
+                      </td>
+                      <td className="px-6 py-3.5">
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3.5 text-right">
+                        {item.status === 'pending' ? (
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleBookingDecision(item.booking_id, 'approved')}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              Setujui
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleBookingDecision(item.booking_id, 'rejected')}
+                              className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                            >
+                              Tolak
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">Selesai</span>
+                        )}
                       </td>
                     </tr>
                   )

@@ -20,6 +20,15 @@ class UserSeeder extends Seeder
             'faculty_id' => null,
         ]);
 
+        // 1 akun user biasa (peminjam: lihat katalog & ajukan booking)
+        User::create([
+            'name' => 'User Peminjam',
+            'email' => 'user@kampus.test',
+            'password' => 'password123',
+            'role' => 'user',
+            'faculty_id' => null,
+        ]);
+
         // 1 akun admin untuk setiap fakultas, mis. admin.fip@kampus.test
         foreach (Faculty::all() as $faculty) {
             User::create([

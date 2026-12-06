@@ -85,6 +85,10 @@ export default function AdminLayout() {
     return <Navigate to="/login" replace />
   }
 
+  if (role && role !== 'rektorat' && role !== 'admin_fakultas') {
+    return <Navigate to="/" replace />
+  }
+
   const handleLogout = async () => {
     try {
       await api.post(
