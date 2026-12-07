@@ -2,10 +2,14 @@ import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import undikshaLogo from '../assets/logos/undiksha.png'
 import { useBooking } from '../utils/BookingContext.jsx'
-import { API_URL, api } from '../utils/api.js'
+import { api, apiPath } from '../utils/api.js'
+import {
+  clearAuthSession,
+  getAuthHeaders,
+  isAdminRole,
+  readAuthSession,
+} from '../utils/authStorage.js'
 import { APP_NAME } from '../utils/constants.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
 
 const linkClass = ({ isActive }) =>
   [
@@ -15,23 +19,12 @@ const linkClass = ({ isActive }) =>
       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
   ].join(' ')
 
-function readAuth() {
-  try {
-    const token = localStorage.getItem('token')
-    const role = localStorage.getItem('role') || ''
-    const user = JSON.parse(localStorage.getItem('user') || 'null')
-    return { token, role, user }
-  } catch {
-    return { token: null, role: '', user: null }
-  }
-}
-
 export default function Navbar() {
   const { totalRooms, clearRooms } = useBooking()
   const navigate = useNavigate()
-  const [auth, setAuth] = useState(readAuth)
+  const [auth, setAuth] = useState(readAuthSession)
 
-  const isAdmin = auth.role === 'rektorat' || auth.role === 'admin_fakultas'
+  const isAdmin = isAdminRole(auth.role)
 
   const handleLogout = async () => {
     try {
@@ -39,24 +32,21 @@ export default function Navbar() {
         await api.post(
           apiPath('/logout'),
           {},
-          { headers: { Authorization: `Bearer ${auth.token}` } },
+          { headers: getAuthHeaders(auth.token) },
         )
       }
     } catch {
       // Tetap bersihkan sesi lokal jika request logout gagal.
     } finally {
-      localStorage.removeItem('token')
-      localStorage.removeItem('role')
-      localStorage.removeItem('faculty')
-      localStorage.removeItem('user')
+      clearAuthSession()
       clearRooms()
-      setAuth({ token: null, role: '', user: null })
+      setAuth({ token: null, role: '', faculty: null, user: null })
       navigate('/', { replace: true })
     }
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white print:hidden">
       <nav
         aria-label="Navigasi utama"
         className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8"

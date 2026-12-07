@@ -28,6 +28,10 @@ class RoomResource extends JsonResource
             'status' => $this->status,
             // Jika ada foto di storage/app/public/rooms, tampilkan URL publiknya
             'img' => $this->img ? asset('storage/' . $this->img) : null,
+            'availability' => $this->when(
+                $this->resource->getAttribute('availability') !== null,
+                fn () => $this->resource->getAttribute('availability')
+            ),
             'faculty' => $this->whenLoaded('faculty'),
             'category' => $this->whenLoaded('category'),
             'created_at' => $this->created_at,

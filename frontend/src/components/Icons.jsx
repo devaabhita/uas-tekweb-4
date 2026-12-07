@@ -85,6 +85,19 @@ export const XIcon = (p) => (
   </Icon>
 )
 
+export const ChatIcon = (p) => (
+  <Icon {...p}>
+    <path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L4 21l1.4-4.7A8.5 8.5 0 1 1 21 12Z" />
+  </Icon>
+)
+
+export const SendIcon = (p) => (
+  <Icon {...p}>
+    <path d="M22 2 11 13" />
+    <path d="m22 2-7 20-4-9-9-4 20-7Z" />
+  </Icon>
+)
+
 // Logo: pintu ruangan dengan jendela kecil.
 export const DoorMark = (p) => (
   <svg viewBox="0 0 32 32" aria-hidden="true" {...p}>

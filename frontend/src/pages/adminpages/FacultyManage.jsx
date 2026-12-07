@@ -1,24 +1,35 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { PlusIcon, SearchIcon, TrashIcon, XIcon } from '../../components/Icons.jsx'
-import { API_URL, api } from '../../utils/api.js'
-import { usePageSeo } from '../../utils/usePageSeo.js'
+import { api, apiPath, unwrapData } from '../../utils/api.js'
+import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
-const unwrap = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const emptyForm = { name: '', code: '', building: '' }
 
+const loadFacultyData = async () => {
+  const [facRes, roomRes] = await Promise.all([
+    api.get(apiPath('/faculties')),
+    api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
+  ])
+  return {
+    faculties: unwrapData(facRes),
+    rooms: unwrapData(roomRes),
+  }
+}
+
 export default function FacultyManage() {
   const outlet = useOutletContext() || {}
-  const token = outlet.token || localStorage.getItem('token') || ''
-  const role = outlet.role || localStorage.getItem('role') || ''
+  const session = readAuthSession()
+  const token = outlet.token || session.token || ''
+  const role = outlet.role || session.role || ''
   const isRektorat = role === 'rektorat'
 
   usePageSeo({
     title: 'Kelola Fakultas',
     description: 'Kelola daftar fakultas dan gedung di lingkungan Undiksha.',
+    noIndex: true,
   })
 
   const [faculties, setFaculties] = useState([])
@@ -38,12 +49,9 @@ export default function FacultyManage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [facRes, roomRes] = await Promise.all([
-        api.get(apiPath('/faculties')),
-        api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-      ])
-      setFaculties(unwrap(facRes))
-      setRooms(unwrap(roomRes))
+      const data = await loadFacultyData()
+      setFaculties(data.faculties)
+      setRooms(data.rooms)
     } catch {
       setFeedback({ type: 'error', text: 'Gagal memuat data fakultas dari server.' })
     } finally {
@@ -54,15 +62,11 @@ export default function FacultyManage() {
   useEffect(() => {
     if (!isRektorat) return
     let active = true
-
-    Promise.all([
-      api.get(apiPath('/faculties')),
-      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-    ])
-      .then(([facRes, roomRes]) => {
+    loadFacultyData()
+      .then((data) => {
         if (!active) return
-        setFaculties(unwrap(facRes))
-        setRooms(unwrap(roomRes))
+        setFaculties(data.faculties)
+        setRooms(data.rooms)
       })
       .catch(() => {
         if (!active) return
@@ -72,7 +76,6 @@ export default function FacultyManage() {
         if (!active) return
         setLoading(false)
       })
-
     return () => {
       active = false
     }
@@ -159,7 +162,7 @@ export default function FacultyManage() {
 
     setSaving(true)
     try {
-      const headers = { Authorization: `Bearer ${token}` }
+      const headers = getAuthHeaders(token)
       if (editingFaculty) {
         const fid = editingFaculty.faculty_id ?? editingFaculty.id
         await api.put(apiPath(`/faculties/${fid}`), payload, { headers })
@@ -187,7 +190,7 @@ export default function FacultyManage() {
     setDeleting(true)
     try {
       await api.delete(apiPath(`/faculties/${fid}`), {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: getAuthHeaders(token),
       })
       setFeedback({ type: 'success', text: `Fakultas "${deleteTarget.name}" berhasil dihapus.` })
       setDeleteTarget(null)

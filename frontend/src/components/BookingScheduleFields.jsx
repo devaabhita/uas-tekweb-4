@@ -1,4 +1,8 @@
-import { TIME_OPTIONS, todayISO } from '../utils/bookingValidation.js'
+import {
+  SESSION_END_OPTIONS,
+  SESSION_START_OPTIONS,
+  todayISO,
+} from '../utils/bookingValidation.js'
 
 export default function BookingScheduleFields({
   form,
@@ -60,9 +64,9 @@ export default function BookingScheduleFields({
           }}
           className={`w-full rounded-lg border bg-white px-3.5 py-2 text-sm ${inputBorder('jamMulai')}`}
         >
-          {TIME_OPTIONS.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          {SESSION_START_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
             </option>
           ))}
         </select>
@@ -84,9 +88,9 @@ export default function BookingScheduleFields({
           }}
           className={`w-full rounded-lg border bg-white px-3.5 py-2 text-sm ${inputBorder('jamSelesai')}`}
         >
-          {TIME_OPTIONS.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          {SESSION_END_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
             </option>
           ))}
         </select>

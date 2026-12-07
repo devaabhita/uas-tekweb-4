@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Booking;
 use App\Models\Category;
 use App\Models\Faculty;
+use App\Models\Room;
 use App\Models\User;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\FacultySeeder;
@@ -91,5 +93,47 @@ class RoomApiTest extends TestCase
         $this->getJson('/api/rooms?per_page=1000')
             ->assertOk()
             ->assertJsonCount(33, 'data');
+    }
+
+    public function test_room_detail_supports_slug_and_returns_availability_windows(): void
+    {
+        $this->seed([
+            FacultySeeder::class,
+            CategorySeeder::class,
+            UserSeeder::class,
+            RoomSeeder::class,
+        ]);
+
+        $user = User::where('email', 'user@kampus.test')->firstOrFail();
+        $room = Room::where('status', 'available')->firstOrFail();
+
+        $booking = Booking::create([
+            'user_id' => $user->id,
+            'booking_code' => 'BK-20261220-TEST',
+            'borrower_name' => 'Budi Mahasiswa',
+            'identity_number' => '2215051001',
+            'email' => 'user@kampus.test',
+            'phone' => '081234567890',
+            'unit' => 'BEM FTK',
+            'activity_name' => 'Workshop Web',
+            'start_date' => '2026-12-20',
+            'end_date' => '2026-12-20',
+            'start_time' => '13:20:00',
+            'end_time' => '15:20:00',
+            'participants' => 25,
+            'status' => 'approved',
+        ]);
+        $booking->rooms()->attach([$room->room_id]);
+
+        $this->getJson("/api/rooms/{$room->slug}?availability_date=2026-12-20")
+            ->assertOk()
+            ->assertJsonPath('data.room_id', $room->room_id)
+            ->assertJsonPath('data.availability.date', '2026-12-20')
+            ->assertJsonPath('data.availability.booked_slots.0.start_time', '13:20')
+            ->assertJsonPath('data.availability.booked_slots.0.end_time', '15:20')
+            ->assertJsonPath('data.availability.available_windows.0.start_time', '07:30')
+            ->assertJsonPath('data.availability.available_windows.0.end_time', '13:20')
+            ->assertJsonPath('data.availability.available_windows.1.start_time', '15:20')
+            ->assertJsonPath('data.availability.available_windows.1.end_time', '23:20');
     }
 }

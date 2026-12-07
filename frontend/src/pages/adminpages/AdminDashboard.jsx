@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { SearchIcon } from '../../components/Icons.jsx'
-import { API_URL, api } from '../../utils/api.js'
+import { api, apiPath, unwrapData } from '../../utils/api.js'
+import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
+import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
+import { getLayoutLabel, isRoomAvailable } from '../../utils/roomHelpers.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
-import {
-  defaultFacultyTheme,
-  facultyLogos,
-  facultyTheme,
-  layoutTypes,
-} from '../../utils/constants.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
-const unwrap = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
 
 const bookingStatusBadge = {
   pending: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-800' },
@@ -21,21 +15,17 @@ const bookingStatusBadge = {
 
 export default function AdminDashboard() {
   const outlet = useOutletContext() || {}
-  const token = outlet.token || localStorage.getItem('token') || ''
-  const role = outlet.role || localStorage.getItem('role') || ''
-  const faculty = outlet.faculty ?? (() => {
-    try {
-      return JSON.parse(localStorage.getItem('faculty') || 'null')
-    } catch {
-      return null
-    }
-  })()
+  const session = readAuthSession()
+  const token = outlet.token || session.token || ''
+  const role = outlet.role || session.role || ''
+  const faculty = outlet.faculty ?? session.faculty
 
   const isRektorat = role === 'rektorat'
 
   usePageSeo({
     title: isRektorat ? 'Dashboard Admin Rektorat' : `Dashboard Admin ${faculty?.code || 'Fakultas'}`,
     description: 'Ringkasan data ruangan, fakultas, dan pengajuan peminjaman ruangan.',
+    noIndex: true,
   })
 
   const [rooms, setRooms] = useState([])
@@ -57,15 +47,15 @@ export default function AdminDashboard() {
       api.get(apiPath('/faculties')),
       api.get(apiPath('/categories')),
       token
-        ? api.get(apiPath('/bookings'), { headers: { Authorization: `Bearer ${token}` } })
+        ? api.get(apiPath('/bookings'), { headers: getAuthHeaders(token) })
         : Promise.resolve({ data: [] }),
     ])
       .then(([roomsRes, facultiesRes, categoriesRes, bookingsRes]) => {
         if (!active) return
-        setRooms(unwrap(roomsRes))
-        setFaculties(unwrap(facultiesRes))
-        setCategories(unwrap(categoriesRes))
-        setBookings(unwrap(bookingsRes))
+        setRooms(unwrapData(roomsRes))
+        setFaculties(unwrapData(facultiesRes))
+        setCategories(unwrapData(categoriesRes))
+        setBookings(unwrapData(bookingsRes))
       })
       .catch(() => {
         if (!active) return
@@ -89,7 +79,7 @@ export default function AdminDashboard() {
       const res = await api.patch(
         apiPath(`/bookings/${bookingId}/status`),
         { status },
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: getAuthHeaders(token) },
       )
       const updated = res.data?.data
       if (updated) {
@@ -111,7 +101,7 @@ export default function AdminDashboard() {
 
   const stats = useMemo(() => {
     const total = scopedRooms.length
-    const available = scopedRooms.filter((r) => r.status === 'available' || r.status === 'tersedia').length
+    const available = scopedRooms.filter(isRoomAvailable).length
     const unavailable = total - available
     const totalCapacity = scopedRooms.reduce((sum, r) => sum + (Number(r.capacity) || 0), 0)
     return { total, available, unavailable, totalCapacity }
@@ -121,7 +111,7 @@ export default function AdminDashboard() {
     return faculties.map((fac) => {
       const fid = fac.faculty_id ?? fac.id
       const facRooms = rooms.filter((r) => Number(r.faculty_id ?? r.faculty?.faculty_id) === Number(fid))
-      const availableCount = facRooms.filter((r) => r.status === 'available' || r.status === 'tersedia').length
+      const availableCount = facRooms.filter(isRoomAvailable).length
       const unavailableCount = facRooms.length - availableCount
       const totalCapacity = facRooms.reduce((sum, r) => sum + (Number(r.capacity) || 0), 0)
       return {
@@ -141,7 +131,7 @@ export default function AdminDashboard() {
       const catRooms = scopedRooms.filter(
         (r) => Number(r.category_id ?? r.category?.category_id) === Number(cid),
       )
-      const availableCount = catRooms.filter((r) => r.status === 'available' || r.status === 'tersedia').length
+      const availableCount = catRooms.filter(isRoomAvailable).length
       const totalCapacity = catRooms.reduce((sum, r) => sum + (Number(r.capacity) || 0), 0)
       return {
         id: cid,
@@ -157,7 +147,7 @@ export default function AdminDashboard() {
   const filteredRooms = useMemo(() => {
     const q = roomSearch.trim().toLowerCase()
     return scopedRooms.filter((room) => {
-      const isAvail = room.status === 'available' || room.status === 'tersedia'
+      const isAvail = isRoomAvailable(room)
       if (statusFilter === 'available' && !isAvail) return false
       if (statusFilter === 'unavailable' && isAvail) return false
       if (!q) return true
@@ -468,11 +458,8 @@ export default function AdminDashboard() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredRooms.map((room, idx) => {
-                  const available = room.status === 'available' || room.status === 'tersedia'
-                  const layoutLabel =
-                    layoutTypes.find((l) => l.value === room.layout_type)?.label ??
-                    room.layout_type ??
-                    '-'
+                  const available = isRoomAvailable(room)
+                  const layoutLabel = getLayoutLabel(room.layout_type)
                   return (
                     <tr key={room.room_id ?? room.id} className="hover:bg-slate-50/70">
                       <td className="px-6 py-3.5 text-xs font-semibold text-slate-500 tabular-nums">

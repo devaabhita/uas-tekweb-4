@@ -3,11 +3,19 @@ import { Link } from 'react-router-dom'
 import BookingHistory from '../../components/BookingHistory.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
+import { getRoomDetailPath } from '../../utils/roomHelpers.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 export default function BookingList() {
   const { rooms, totalRooms, removeRoom, clearRooms } = useBooking()
   const [confirmClear, setConfirmClear] = useState(false)
   const token = localStorage.getItem('token')
+
+  usePageSeo({
+    title: 'Daftar Booking',
+    description: 'Tinjau daftar ruangan yang dipilih dan pantau status pengajuan peminjaman.',
+    noIndex: true,
+  })
 
   const handleClear = () => {
     clearRooms()
@@ -100,7 +108,15 @@ export default function BookingList() {
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-lg font-bold leading-snug">{room.name}</h2>
+                  <h2 className="text-lg font-bold leading-snug">
+                    <Link
+                      to={getRoomDetailPath(room)}
+                      state={{ room }}
+                      className="hover:text-brand-800 hover:underline"
+                    >
+                      {room.name}
+                    </Link>
+                  </h2>
                   <p className="mt-0.5 truncate text-sm text-slate-600">
                     {room.faculty?.name}, {room.faculty?.building}
                   </p>

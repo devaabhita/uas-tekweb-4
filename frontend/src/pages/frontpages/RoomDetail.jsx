@@ -1,49 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeftIcon } from '../../components/Icons.jsx'
+import RoomAvailabilitySchedule from '../../components/RoomAvailabilitySchedule.jsx'
 import RoomDetailCard from '../../components/RoomDetailCard.jsx'
-import RoomReviews from '../../components/RoomReviews.jsx'
 import { useBooking } from '../../utils/BookingContext.jsx'
-import { API_URL, api, parseFacilities } from '../../utils/api.js'
+import { api, apiPath, parseFacilities, resolveRoomImg } from '../../utils/api.js'
 import {
-  defaultFacultyTheme,
-  facultyLogos,
-  facultyTheme,
-  layoutTypes,
-} from '../../utils/constants.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
-
-const INITIAL_REVIEWS = [
-  {
-    id: 1,
-    author: 'Komang Adi Pratama',
-    unit: 'BEM Fakultas',
-    rating: 5,
-    comment: 'Ruangan bersih, AC dingin, dan proyektor berfungsi dengan sangat baik saat seminar kemarin.',
-    date: '14 Nov 2026',
-  },
-  {
-    id: 2,
-    author: 'Ni Putu Ayu Lestari',
-    unit: 'Himpunan Mahasiswa Jurusan',
-    rating: 4,
-    comment: 'Lokasi mudah ditemukan di gedung fakultas. Penataan kursi juga rapi dan sesuai kapasitas.',
-    date: '22 Nov 2026',
-  },
-]
+  OPERATIONAL_HOURS,
+  formatRoomAvailabilitySummary,
+  getLayoutLabel,
+  getRoomDetailPath,
+  isRoomAvailable,
+} from '../../utils/roomHelpers.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 export default function RoomDetail() {
   const { id } = useParams()
   const location = useLocation()
-  const navigate = useNavigate()
-  const { removeRoom, isSelected, totalRooms } = useBooking()
+  const { addRoom, removeRoom, isSelected, totalRooms } = useBooking()
 
   const initialStateRoom = location.state?.room ?? null
   const [room, setRoom] = useState(initialStateRoom)
   const [loading, setLoading] = useState(!initialStateRoom)
   const [notFoundError, setNotFoundError] = useState(false)
-  const [reviews, setReviews] = useState(INITIAL_REVIEWS)
 
   useEffect(() => {
     if (!id) return
@@ -63,10 +42,7 @@ export default function RoomDetail() {
       })
       .catch(() => {
         if (!active) return
-        if (initialStateRoom) {
-          setRoom(initialStateRoom)
-          setNotFoundError(false)
-        } else {
+        if (!initialStateRoom) {
           setNotFoundError(true)
         }
       })
@@ -78,48 +54,111 @@ export default function RoomDetail() {
     return () => {
       active = false
     }
-  }, [id, initialStateRoom])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
-  const averageRating = useMemo(() => {
-    if (reviews.length === 0) return '0.0'
-    const sum = reviews.reduce((acc, item) => acc + item.rating, 0)
-    return (sum / reviews.length).toFixed(1)
-  }, [reviews])
+  const normalizedRoom = useMemo(
+    () => (room ? { ...room, room_id: room.room_id ?? room.id } : null),
+    [room],
+  )
 
-  const handleReviewSubmit = (e) => {
-    e.preventDefault()
-    setReviewError('')
-    setReviewSubmitted(false)
-
-    if (reviewerName.trim().length < 2) {
-      setReviewError('Nama pengulas minimal 2 karakter.')
-      return
-    }
-    if (commentInput.trim().length < 8) {
-      setReviewError('Ulasan minimal 8 karakter agar informatif.')
-      return
+  const seoConfig = useMemo(() => {
+    if (loading) {
+      return {
+        title: 'Memuat Detail Ruangan',
+        description: 'Memuat informasi spesifikasi, fasilitas, dan jadwal ketersediaan ruangan Undiksha.',
+      }
     }
 
-    const newReview = {
-      id: Date.now(),
-      author: reviewerName.trim(),
-      unit: reviewerUnit.trim() || 'Civitas Akademika',
-      rating: ratingInput,
-      comment: commentInput.trim(),
-      date: new Date().toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      }),
+    if (notFoundError || !normalizedRoom) {
+      return {
+        title: 'Ruangan Tidak Ditemukan',
+        description: 'Data ruangan yang Anda cari tidak tersedia di sistem Ruang Kampus Undiksha.',
+        noIndex: true,
+      }
     }
 
-    setReviews((prev) => [newReview, ...prev])
-    setReviewerName('')
-    setReviewerUnit('')
-    setRatingInput(5)
-    setCommentInput('')
-    setReviewSubmitted(true)
-  }
+    const categoryName = normalizedRoom.category?.category ?? normalizedRoom.category?.name ?? 'Ruangan'
+    const facultyCode = normalizedRoom.faculty?.code ?? 'Undiksha'
+    const facultyName = normalizedRoom.faculty?.name ?? 'Universitas Pendidikan Ganesha'
+    const building = normalizedRoom.faculty?.building ?? 'Gedung Kampus'
+    const layoutLabel = getLayoutLabel(normalizedRoom.layout_type)
+    const facilities = parseFacilities(normalizedRoom.facilities)
+    const availabilitySummary = formatRoomAvailabilitySummary(normalizedRoom)
+    const imgUrl = resolveRoomImg(normalizedRoom)
+    const detailPath = getRoomDetailPath(normalizedRoom)
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+
+    const description = [
+      `${normalizedRoom.name} (${categoryName}) di ${building}, ${facultyName}, Lantai ${normalizedRoom.floor ?? '-'}.`,
+      `Kapasitas ${normalizedRoom.capacity} orang, tata letak ${layoutLabel}.`,
+      facilities.length > 0 ? `Fasilitas: ${facilities.join(', ')}.` : null,
+      `Ketersediaan: ${availabilitySummary}.`,
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+    const keywords = [
+      normalizedRoom.name,
+      categoryName,
+      facultyCode,
+      facultyName,
+      building,
+      ...facilities,
+      'peminjaman ruangan Undiksha',
+      'jadwal ketersediaan ruangan',
+    ].join(', ')
+
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'EventVenue',
+      name: normalizedRoom.name,
+      description,
+      url: `${origin}${detailPath}`,
+      ...(imgUrl ? { image: imgUrl } : {}),
+      maximumAttendeeCapacity: Number(normalizedRoom.capacity) || 0,
+      isAccessibleForFree: true,
+      containedInPlace: {
+        '@type': 'EducationalOrganization',
+        name: `${facultyName} (${building})`,
+      },
+      amenityFeature: facilities.map((facility) => ({
+        '@type': 'LocationFeatureSpecification',
+        name: facility,
+        value: true,
+      })),
+      ...(isRoomAvailable(normalizedRoom)
+        ? {
+            openingHoursSpecification: {
+              '@type': 'OpeningHoursSpecification',
+              dayOfWeek: [
+                'Monday',
+                'Tuesday',
+                'Wednesday',
+                'Thursday',
+                'Friday',
+                'Saturday',
+                'Sunday',
+              ],
+              opens: OPERATIONAL_HOURS.start,
+              closes: OPERATIONAL_HOURS.end,
+            },
+          }
+        : {}),
+    }
+
+    return {
+      title: `${normalizedRoom.name} - ${facultyCode}`,
+      description,
+      keywords,
+      image: imgUrl,
+      canonicalPath: detailPath,
+      type: 'place',
+      jsonLd,
+    }
+  }, [loading, notFoundError, normalizedRoom])
+
+  usePageSeo(seoConfig)
 
   if (loading) {
     return (
@@ -131,7 +170,7 @@ export default function RoomDetail() {
     )
   }
 
-  if (notFoundError || !room) {
+  if (notFoundError || !normalizedRoom) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="rounded-2xl border border-slate-200 bg-white p-8">
@@ -150,8 +189,6 @@ export default function RoomDetail() {
       </div>
     )
   }
-
-  const normalizedRoom = { ...room, room_id: room.room_id ?? room.id }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -177,17 +214,11 @@ export default function RoomDetail() {
       <RoomDetailCard
         room={normalizedRoom}
         selected={isSelected(normalizedRoom.room_id)}
-        averageRating={averageRating}
-        reviewCount={reviews.length}
         onRemove={() => removeRoom(normalizedRoom.room_id)}
-        onSelect={() => navigate('/login')}
+        onSelect={() => addRoom(normalizedRoom)}
       />
 
-      <RoomReviews
-        reviews={reviews}
-        averageRating={averageRating}
-        onAddReview={(newReview) => setReviews((prev) => [newReview, ...prev])}
-      />
+      <RoomAvailabilitySchedule room={normalizedRoom} />
     </div>
   )
 }

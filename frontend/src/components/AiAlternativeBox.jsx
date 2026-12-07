@@ -1,130 +1,56 @@
-import { useRef, useState } from 'react'
-import { api } from '../utils/api.js'
+import { useState } from 'react'
+import { ChatIcon } from './Icons.jsx'
+import { openRoomChatbot } from '../utils/chatbotBridge.js'
 
-const focusOptions = [
-  { value: 'capacity', label: 'Kapasitas' },
-  { value: 'facilities', label: 'Fasilitas' },
-  { value: 'floor', label: 'Lantai' },
-  { value: 'balanced', label: 'Seimbang' },
-]
-
-// Respons backend bisa berupa array langsung, { alternatives: [] }, atau { data: [] }.
-function parseAlternatives(data) {
-  const list = Array.isArray(data) ? data : (data?.alternatives ?? data?.data ?? [])
-  return list.map((item) => ({
-    id: item.room_id ?? item.id ?? item.name,
-    name: item.name ?? 'Ruangan',
-    faculty: item.faculty?.name,
-    building: item.faculty?.building,
-    capacity: item.capacity,
-    floor: item.floor,
-    reason: item.reason ?? item.alasan,
-  }))
-}
-
-// Kartu rekomendasi pengganti untuk ruangan yang tidak tersedia.
-// Pakai key={room.room_id} saat dipanggil supaya state-nya ter-reset ketika ruangannya berganti.
+// Kotak bantuan AI ketika ruangan hasil filter sedang tidak tersedia:
+// mengarahkan user untuk mengetik kriteria ke Chatbot AI.
 export default function AiAlternativeBox({ room }) {
-  const [focus, setFocus] = useState(null)
-  const [status, setStatus] = useState('idle') // idle | loading | done | error
-  const [errorMessage, setErrorMessage] = useState('')
-  const [alternatives, setAlternatives] = useState([])
-  const latestRequest = useRef(0)
+  const [criteria, setCriteria] = useState(
+    `Carikan ruangan pengganti untuk ${room.name} dengan kapasitas minimal ${room.capacity} orang`,
+  )
 
-  const handleRecommend = async (selectedFocus) => {
-    const requestId = ++latestRequest.current
-    setFocus(selectedFocus)
-    setStatus('loading')
-    setErrorMessage('')
-
-    try {
-      const { data } = await api.post('/api/ai/recommend-alternatives', {
-        room_id: room.room_id,
-        focus: selectedFocus,
-      })
-      if (requestId !== latestRequest.current) return
-      setAlternatives(parseAlternatives(data))
-      setStatus('done')
-    } catch (err) {
-      if (requestId !== latestRequest.current) return
-      setErrorMessage(
-        err?.response?.data?.message ||
-          'Rekomendasi belum bisa dimuat. Pastikan backend berjalan, lalu coba pilih fokus lagi.',
-      )
-      setStatus('error')
-    }
+  const handleAskChatbot = (e) => {
+    e.preventDefault()
+    if (!criteria.trim()) return
+    openRoomChatbot(criteria.trim())
   }
 
   return (
     <section
-      aria-label="Rekomendasi ruangan pengganti"
+      aria-label="Cari ruangan pengganti dengan Chatbot AI"
       className="mb-6 rounded-xl border border-brand-200 bg-brand-50 p-5"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-bold text-brand-950">Cari ruangan pengganti</h2>
+        <h2 className="text-lg font-bold text-brand-950">Cari ruangan pengganti via Chatbot AI</h2>
         <span className="rounded-md bg-brand-800 px-1.5 py-0.5 text-xs font-bold text-white">
           AI
         </span>
       </div>
       <p className="mt-1 text-sm text-brand-900">
-        <strong>{room.name}</strong> sedang tidak tersedia. Pilih hal yang paling penting untukmu,
-        lalu kami carikan ruangan serupa.
+        <strong>{room.name}</strong> sedang tidak tersedia. Ketik atau sesuaikan kriteria ruangan
+        yang Anda butuhkan, lalu asisten chatbot akan mencarikan alternatifnya.
       </p>
 
-      <div role="group" aria-label="Fokus rekomendasi" className="mt-4 flex flex-wrap gap-2">
-        {focusOptions.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={focus === option.value}
-            disabled={status === 'loading'}
-            onClick={() => handleRecommend(option.value)}
-            className={[
-              'rounded-full border px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-wait',
-              focus === option.value
-                ? 'border-brand-800 bg-brand-800 text-white'
-                : 'border-brand-300 bg-white text-brand-900 hover:bg-brand-100',
-            ].join(' ')}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      <div aria-live="polite" className="mt-4">
-        {status === 'loading' && (
-          <p className="text-sm text-brand-900">Mencari ruangan pengganti...</p>
-        )}
-
-        {status === 'error' && (
-          <p className="text-sm text-rose-700">{errorMessage}</p>
-        )}
-
-        {status === 'done' && alternatives.length === 0 && (
-          <p className="text-sm text-brand-900">Belum ada ruangan pengganti yang cocok.</p>
-        )}
-
-        {status === 'done' && alternatives.length > 0 && (
-          <ul className="space-y-2">
-            {alternatives.map((alt) => (
-              <li key={alt.id} className="rounded-lg border border-brand-100 bg-white p-3 text-sm">
-                <p className="font-bold">{alt.name}</p>
-                <p className="text-slate-600">
-                  {[
-                    alt.faculty,
-                    alt.building,
-                    alt.capacity && `${alt.capacity} orang`,
-                    alt.floor && `Lt. ${alt.floor}`,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                </p>
-                {alt.reason && <p className="mt-1 text-slate-700">{alt.reason}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <form onSubmit={handleAskChatbot} className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+        <label htmlFor="alt-chatbot-input" className="sr-only">
+          Kriteria ruangan pengganti
+        </label>
+        <input
+          id="alt-chatbot-input"
+          type="text"
+          value={criteria}
+          onChange={(e) => setCriteria(e.target.value)}
+          placeholder="Contoh: Butuh ruangan minimal 40 orang di FTK dengan proyektor..."
+          className="min-w-0 flex-1 rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm text-slate-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
+        />
+        <button
+          type="submit"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-900"
+        >
+          <ChatIcon className="size-4 text-gold" />
+          <span>Tanya Chatbot AI</span>
+        </button>
+      </form>
     </section>
   )
 }

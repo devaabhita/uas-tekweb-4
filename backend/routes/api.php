@@ -15,6 +15,7 @@ Route::apiResource('faculties', FacultyController::class)->only(['index', 'show'
 Route::apiResource('rooms', RoomController::class)->only(['index', 'show']);
 Route::get('/bookings/availability', [BookingController::class, 'availability']);
 Route::post('/ai/recommend-alternatives', [AiController::class, 'recommendAlternatives']);
+Route::post('/ai/chat', [AiController::class, 'chat'])->middleware('throttle:30,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/profile', [AuthController::class, 'profile']);

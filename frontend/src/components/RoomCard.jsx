@@ -1,23 +1,27 @@
+import { Link } from 'react-router-dom'
 import { useBooking } from '../utils/BookingContext.jsx'
 import { parseFacilities } from '../utils/api.js'
+import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../utils/constants.js'
 import {
-  defaultFacultyTheme,
-  facultyLogos,
-  facultyTheme,
-  layoutTypes,
-} from '../utils/constants.js'
+  formatRoomAvailabilitySummary,
+  getLayoutLabel,
+  getRoomDetailPath,
+  isRoomAvailable,
+} from '../utils/roomHelpers.js'
 
 export default function RoomCard({ room }) {
   const { addRoom, removeRoom, isSelected } = useBooking()
 
   const selected = isSelected(room.room_id)
-  const available = room.status === 'available'
+  const available = isRoomAvailable(room)
   const theme = facultyTheme[room.faculty?.code] ?? defaultFacultyTheme
   const logoSrc = room.faculty?.logo ?? facultyLogos[room.faculty?.code]
-  const layoutLabel = layoutTypes.find((l) => l.value === room.layout_type)?.label
+  const layoutLabel = getLayoutLabel(room.layout_type)
   const facilities = parseFacilities(room.facilities)
   const mainFacilities = facilities.slice(0, 3)
   const extraFacilities = facilities.length - mainFacilities.length
+  const detailPath = getRoomDetailPath(room)
+  const availabilitySummary = formatRoomAvailabilitySummary(room)
 
   return (
     <article
@@ -29,8 +33,10 @@ export default function RoomCard({ room }) {
       ].join(' ')}
     >
       {/* Logo fakultas */}
-      <div
-        className="relative flex h-28 items-center gap-4 px-4"
+      <Link
+        to={detailPath}
+        state={{ room }}
+        className="relative flex h-28 items-center gap-4 px-4 transition-opacity hover:opacity-95"
         style={{ backgroundColor: theme.bg, color: theme.fg }}
       >
         {logoSrc && (
@@ -49,10 +55,14 @@ export default function RoomCard({ room }) {
         >
           {room.category?.category}
         </span>
-      </div>
+      </Link>
 
       <div className="flex flex-1 flex-col p-4">
-        <h3 className="text-lg font-bold leading-snug">{room.name}</h3>
+        <h3 className="text-lg font-bold leading-snug">
+          <Link to={detailPath} state={{ room }} className="hover:text-brand-800 hover:underline">
+            {room.name}
+          </Link>
+        </h3>
         <p className="mt-1 line-clamp-2 text-sm text-slate-600">{room.description}</p>
 
         <dl className="mt-4 space-y-3 text-sm">
@@ -79,12 +89,19 @@ export default function RoomCard({ room }) {
             </div>
             <div>
               <dt className="text-xs text-slate-500">Tata letak</dt>
-              <dd>{layoutLabel ?? '-'}</dd>
+              <dd>{layoutLabel}</dd>
             </div>
           </div>
         </dl>
 
-        <ul aria-label="Fasilitas utama" className="mb-5 mt-4 flex flex-wrap gap-1.5">
+        <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+          <span className="text-slate-500">Waktu ketersediaan: </span>
+          <span className={available ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-700'}>
+            {availabilitySummary}
+          </span>
+        </div>
+
+        <ul aria-label="Fasilitas utama" className="mb-5 mt-3 flex flex-wrap gap-1.5">
           {mainFacilities.map((facility) => (
             <li
               key={facility}
@@ -100,21 +117,14 @@ export default function RoomCard({ room }) {
           )}
         </ul>
 
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          <span
-            className={[
-              'inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold',
-              available ? 'text-emerald-700' : 'text-rose-700',
-            ].join(' ')}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+          <Link
+            to={detailPath}
+            state={{ room }}
+            className="text-xs font-semibold text-brand-800 underline-offset-4 hover:underline"
           >
-            <span
-              aria-hidden="true"
-              className={['size-2 rounded-full', available ? 'bg-emerald-500' : 'bg-rose-500'].join(
-                ' ',
-              )}
-            />
-            {available ? 'Tersedia' : 'Tidak tersedia'}
-          </span>
+            Detail & jadwal →
+          </Link>
 
           {selected ? (
             <button

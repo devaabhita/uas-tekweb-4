@@ -2,12 +2,10 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import undikshaLogo from '../../assets/logos/undiksha.png'
 import { useBooking } from '../../utils/BookingContext.jsx'
-import { API_URL, api } from '../../utils/api.js'
+import { api, apiPath } from '../../utils/api.js'
+import { isAdminRole, saveAuthSession } from '../../utils/authStorage.js'
 import { APP_NAME } from '../../utils/constants.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
-const isAdminRole = (role) => role === 'rektorat' || role === 'admin_fakultas'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -24,10 +22,11 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
-  usePageSeo({
+      usePageSeo({
     title: mode === 'register' ? 'Daftar Akun' : 'Masuk',
     description:
       'Masuk ke Ruang Kampus Undiksha untuk mengajukan peminjaman ruangan atau mengelola data ruangan fakultas.',
+    noIndex: true,
   })
 
   if (existingToken) {
@@ -77,10 +76,7 @@ export default function Login() {
         return
       }
 
-      localStorage.setItem('token', token)
-      localStorage.setItem('role', role)
-      localStorage.setItem('faculty', JSON.stringify(faculty))
-      localStorage.setItem('user', JSON.stringify(user))
+      saveAuthSession({ token, role, faculty, user })
       syncSessionForUser(user?.id)
 
       const target = isAdminRole(role)

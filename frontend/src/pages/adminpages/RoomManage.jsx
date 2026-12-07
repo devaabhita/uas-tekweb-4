@@ -1,21 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { PlusIcon, SearchIcon, TrashIcon, XIcon } from '../../components/Icons.jsx'
-import { API_URL, api, parseFacilities } from '../../utils/api.js'
-import { usePageSeo } from '../../utils/usePageSeo.js'
+import { api, apiPath, parseFacilities, resolveRoomImg, unwrapData } from '../../utils/api.js'
+import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
 import { defaultFacultyTheme, facultyTheme, layoutTypes } from '../../utils/constants.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
-const apiOrigin = API_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '')
-const unwrap = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
-
-function resolveRoomImg(room) {
-  const raw = room?.img_url || room?.img
-  if (!raw) return null
-  if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('data:')) return raw
-  if (raw.startsWith('/')) return `${apiOrigin}${raw}`
-  return `${apiOrigin}/storage/${raw.replace(/^storage\//, '')}`
-}
+import { getLayoutLabel, isRoomAvailable } from '../../utils/roomHelpers.js'
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const emptyForm = (defaultFacultyId = '') => ({
   name: '',
@@ -30,17 +20,25 @@ const emptyForm = (defaultFacultyId = '') => ({
   imgFile: null,
 })
 
+const loadRoomCatalogData = async () => {
+  const [roomsRes, facultiesRes, categoriesRes] = await Promise.all([
+    api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
+    api.get(apiPath('/faculties')),
+    api.get(apiPath('/categories')),
+  ])
+  return {
+    rooms: unwrapData(roomsRes),
+    faculties: unwrapData(facultiesRes),
+    categories: unwrapData(categoriesRes),
+  }
+}
+
 export default function RoomManage() {
   const outlet = useOutletContext() || {}
-  const token = outlet.token || localStorage.getItem('token') || ''
-  const role = outlet.role || localStorage.getItem('role') || ''
-  const faculty = outlet.faculty ?? (() => {
-    try {
-      return JSON.parse(localStorage.getItem('faculty') || 'null')
-    } catch {
-      return null
-    }
-  })()
+  const session = readAuthSession()
+  const token = outlet.token || session.token || ''
+  const role = outlet.role || session.role || ''
+  const faculty = outlet.faculty ?? session.faculty
 
   const isRektorat = role === 'rektorat'
   const myFacultyId = faculty?.faculty_id ?? faculty?.id ?? ''
@@ -48,6 +46,7 @@ export default function RoomManage() {
   usePageSeo({
     title: isRektorat ? 'Kelola Semua Ruangan' : `Kelola Ruangan ${faculty?.code || 'Fakultas'}`,
     description: 'Tambah, ubah, dan kelola data serta foto ruangan fakultas.',
+    noIndex: true,
   })
 
   const [rooms, setRooms] = useState([])
@@ -72,14 +71,10 @@ export default function RoomManage() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const [roomsRes, facultiesRes, categoriesRes] = await Promise.all([
-        api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-        api.get(apiPath('/faculties')),
-        api.get(apiPath('/categories')),
-      ])
-      setRooms(unwrap(roomsRes))
-      setFaculties(unwrap(facultiesRes))
-      setCategories(unwrap(categoriesRes))
+      const data = await loadRoomCatalogData()
+      setRooms(data.rooms)
+      setFaculties(data.faculties)
+      setCategories(data.categories)
     } catch {
       setFeedback({ type: 'error', text: 'Gagal memuat data ruangan dari server.' })
     } finally {
@@ -89,17 +84,12 @@ export default function RoomManage() {
 
   useEffect(() => {
     let active = true
-
-    Promise.all([
-      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-      api.get(apiPath('/faculties')),
-      api.get(apiPath('/categories')),
-    ])
-      .then(([roomsRes, facultiesRes, categoriesRes]) => {
+    loadRoomCatalogData()
+      .then((data) => {
         if (!active) return
-        setRooms(unwrap(roomsRes))
-        setFaculties(unwrap(facultiesRes))
-        setCategories(unwrap(categoriesRes))
+        setRooms(data.rooms)
+        setFaculties(data.faculties)
+        setCategories(data.categories)
       })
       .catch(() => {
         if (!active) return
@@ -109,7 +99,6 @@ export default function RoomManage() {
         if (!active) return
         setLoading(false)
       })
-
     return () => {
       active = false
     }
@@ -232,9 +221,7 @@ export default function RoomManage() {
 
     setSaving(true)
     try {
-      const headers = {
-        Authorization: `Bearer ${token}`,
-      }
+      const headers = getAuthHeaders(token)
 
       if (editingRoom) {
         const roomId = editingRoom.room_id ?? editingRoom.id
@@ -268,7 +255,7 @@ export default function RoomManage() {
     setDeleting(true)
     try {
       await api.delete(apiPath(`/rooms/${roomId}`), {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: getAuthHeaders(token),
       })
       setFeedback({ type: 'success', text: `Ruangan "${deleteTarget.name}" berhasil dihapus.` })
       setDeleteTarget(null)
@@ -419,7 +406,7 @@ export default function RoomManage() {
                 {visibleRooms.map((room) => {
                   const id = room.room_id ?? room.id
                   const imgSrc = resolveRoomImg(room)
-                  const available = room.status === 'available' || room.status === 'tersedia'
+                  const available = isRoomAvailable(room)
                   const theme = facultyTheme[room.faculty?.code] ?? defaultFacultyTheme
                   const facilities = parseFacilities(room.facilities)
 
@@ -463,8 +450,7 @@ export default function RoomManage() {
                       <td className="px-4 py-3.5 text-xs text-slate-600">
                         <p className="font-semibold text-slate-800">{room.capacity} orang</p>
                         <p>
-                          Lt. {room.floor ?? '-'} ·{' '}
-                          {layoutTypes.find((l) => l.value === room.layout_type)?.label ?? room.layout_type ?? '-'}
+                          Lt. {room.floor ?? '-'} · {getLayoutLabel(room.layout_type)}
                         </p>
                       </td>
                       <td className="px-4 py-3.5">

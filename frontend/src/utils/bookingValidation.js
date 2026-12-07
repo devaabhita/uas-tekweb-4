@@ -1,19 +1,23 @@
+import { readStoredJson } from './authStorage.js'
+import { LECTURE_SESSIONS } from './roomHelpers.js'
+
 export const todayISO = () => new Date().toISOString().split('T')[0]
 
-export const HALF_HOUR_REGEX = /^([01]\d|2[0-3]):(00|30)$/
+export const SESSION_START_OPTIONS = LECTURE_SESSIONS.map((session) => ({
+  value: session.start_time,
+  label: `Sesi ${session.code} · ${session.start_time} WITA`,
+}))
 
-export const TIME_OPTIONS = Array.from({ length: 48 }, (_, idx) => {
-  const hh = String(Math.floor(idx / 2)).padStart(2, '0')
-  const mm = idx % 2 === 0 ? '00' : '30'
-  return `${hh}:${mm}`
-})
+export const SESSION_END_OPTIONS = LECTURE_SESSIONS.map((session) => ({
+  value: session.end_time,
+  label: `Sesi ${session.code} · ${session.end_time} WITA`,
+}))
+
+const VALID_START_TIMES = new Set(LECTURE_SESSIONS.map((s) => s.start_time))
+const VALID_END_TIMES = new Set(LECTURE_SESSIONS.map((s) => s.end_time))
 
 export function readStoredUser() {
-  try {
-    return JSON.parse(localStorage.getItem('user') || 'null')
-  } catch {
-    return null
-  }
+  return readStoredJson('user', null)
 }
 
 export const initialBookingForm = (user) => ({
@@ -25,8 +29,8 @@ export const initialBookingForm = (user) => ({
   kegiatan: '',
   tanggalMulai: todayISO(),
   tanggalSelesai: todayISO(),
-  jamMulai: '08:00',
-  jamSelesai: '12:00',
+  jamMulai: '07:30',
+  jamSelesai: '11:20',
   jumlahPeserta: '30',
   catatan: '',
   setuju: false,
@@ -64,11 +68,11 @@ export function validateBookingForm(form, capacityTotal, conflictingSlot) {
   } else if (form.tanggalMulai && form.tanggalSelesai < form.tanggalMulai) {
     next.tanggalSelesai = 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.'
   }
-  if (!form.jamMulai || !HALF_HOUR_REGEX.test(form.jamMulai)) {
-    next.jamMulai = 'Jam mulai wajib dipilih (menit 00 atau 30).'
+  if (!form.jamMulai || !VALID_START_TIMES.has(form.jamMulai)) {
+    next.jamMulai = 'Jam mulai harus mengikuti jadwal sesi A–P (07:30–22:30 WITA).'
   }
-  if (!form.jamSelesai || !HALF_HOUR_REGEX.test(form.jamSelesai)) {
-    next.jamSelesai = 'Jam selesai wajib dipilih (menit 00 atau 30).'
+  if (!form.jamSelesai || !VALID_END_TIMES.has(form.jamSelesai)) {
+    next.jamSelesai = 'Jam selesai harus mengikuti jadwal sesi A–P (08:20–23:20 WITA).'
   } else if (form.jamMulai && form.jamSelesai <= form.jamMulai) {
     next.jamSelesai = 'Jam selesai harus lebih akhir daripada jam mulai.'
   } else if (conflictingSlot) {

@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Booking;
 use App\Models\Room;
+use App\Models\User;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\FacultySeeder;
 use Database\Seeders\RoomSeeder;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -212,5 +215,125 @@ class AiRecommendationTest extends TestCase
 
         $response->assertStatus(502)
             ->assertJsonStructure(['message']);
+    }
+
+    public function test_ai_chat_validates_message_and_handles_greetings(): void
+    {
+        $this->seedRooms();
+
+        $this->postJson('/api/ai/chat', ['message' => 'a'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['message']);
+
+        $this->postJson('/api/ai/chat', ['message' => 'Halo'])
+            ->assertOk()
+            ->assertJsonPath('provider', 'local')
+            ->assertJsonCount(0, 'recommendations');
+    }
+
+    public function test_ai_chat_finds_rooms_matching_typed_criteria_and_respects_schedule(): void
+    {
+        $this->seed([
+            FacultySeeder::class,
+            CategorySeeder::class,
+            UserSeeder::class,
+            RoomSeeder::class,
+        ]);
+
+        config([
+            'services.ai.provider' => null,
+            'services.gemini.api_key' => null,
+            'services.groq.api_key' => null,
+        ]);
+
+        $response = $this->postJson('/api/ai/chat', [
+            'message' => 'Cari ruang rapat kapasitas 20 orang di FTK dengan AC dan whiteboard',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('provider', 'local')
+            ->assertJsonPath('recommendations.0.name', 'Ruang Rapat FTK');
+
+        // Booking bentrok pada jam 09:00-11:00 harus mengecualikan Ruang Rapat FTK saat user tanya jam tersebut
+        $ftkMeeting = Room::where('name', 'Ruang Rapat FTK')->firstOrFail();
+        $user = User::where('email', 'user@kampus.test')->firstOrFail();
+        $booking = Booking::create([
+            'user_id' => $user->id,
+            'booking_code' => 'BK-20261221-CHAT',
+            'borrower_name' => 'Sari',
+            'identity_number' => '2215051099',
+            'email' => 'user@kampus.test',
+            'phone' => '081234567890',
+            'unit' => 'HMJ TI',
+            'activity_name' => 'Rapat Himpunan',
+            'start_date' => '2026-12-21',
+            'end_date' => '2026-12-21',
+            'start_time' => '09:00:00',
+            'end_time' => '11:00:00',
+            'participants' => 15,
+            'status' => 'approved',
+        ]);
+        $booking->rooms()->attach([$ftkMeeting->room_id]);
+
+        $conflictCheck = $this->postJson('/api/ai/chat', [
+            'message' => 'Cari ruang rapat di FTK tanggal 2026-12-21 jam 09:00-11:00',
+        ]);
+
+        $conflictCheck->assertOk()
+            ->assertJsonCount(0, 'recommendations');
+    }
+
+    public function test_ai_chat_supports_gemini_and_falls_back_locally_on_upstream_error(): void
+    {
+        $this->seedRooms();
+
+        config([
+            'services.ai.provider' => 'gemini',
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.model' => 'gemini-2.5-flash',
+        ]);
+
+        $availableRoom = Room::where('status', 'available')->firstOrFail();
+        $unavailableRoom = Room::where('status', 'unavailable')->firstOrFail();
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push([
+                    'candidates' => [
+                        [
+                            'content' => [
+                                'parts' => [
+                                    [
+                                        'text' => json_encode([
+                                            'reply' => 'Berikut ruangan yang cocok dengan kebutuhan Anda.',
+                                            'recommendations' => [
+                                                ['room_id' => $unavailableRoom->room_id, 'reason' => 'Harus difilter'],
+                                                ['room_id' => $availableRoom->room_id, 'reason' => 'Sesuai kriteria Anda.'],
+                                            ],
+                                        ]),
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200)
+                ->push(['error' => 'upstream down'], 500),
+        ]);
+
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Butuh ruang kuliah dengan proyektor',
+        ])
+            ->assertOk()
+            ->assertJsonPath('provider', 'gemini')
+            ->assertJsonPath('reply', 'Berikut ruangan yang cocok dengan kebutuhan Anda.')
+            ->assertJsonCount(1, 'recommendations')
+            ->assertJsonPath('recommendations.0.room_id', $availableRoom->room_id);
+
+        // Saat Gemini error, chatbot fallback ke engine lokal tanpa crash 502
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Butuh aula kapasitas 150 orang',
+        ])
+            ->assertOk()
+            ->assertJsonPath('provider', 'local');
     }
 }

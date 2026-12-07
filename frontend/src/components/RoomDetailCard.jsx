@@ -1,48 +1,35 @@
 import { Link } from 'react-router-dom'
 import { BuildingIcon, CheckIcon, UsersIcon } from './Icons.jsx'
-import StarRow from './StarRow.jsx'
-import { API_URL, parseFacilities } from '../utils/api.js'
+import { parseFacilities, resolveRoomImg } from '../utils/api.js'
+import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../utils/constants.js'
 import {
-  defaultFacultyTheme,
-  facultyLogos,
-  facultyTheme,
-  layoutTypes,
-} from '../utils/constants.js'
-
-const apiOrigin = API_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '')
-
-function resolveRoomImg(room) {
-  const raw = room?.img_url || room?.img
-  if (!raw) return null
-  if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('data:')) return raw
-  if (raw.startsWith('/')) return `${apiOrigin}${raw}`
-  return `${apiOrigin}/storage/${raw.replace(/^storage\//, '')}`
-}
+  formatRoomAvailabilitySummary,
+  getLayoutLabel,
+  isRoomAvailable,
+} from '../utils/roomHelpers.js'
 
 export default function RoomDetailCard({
   room,
   selected,
-  averageRating,
-  reviewCount,
   onRemove,
   onSelect,
 }) {
-  const available = room.status === 'available' || room.status === 'tersedia'
+  const available = isRoomAvailable(room)
   const theme = facultyTheme[room.faculty?.code] ?? defaultFacultyTheme
   const logoSrc = room.faculty?.logo ?? facultyLogos[room.faculty?.code]
   const imgSrc = resolveRoomImg(room)
-  const layoutLabel =
-    layoutTypes.find((l) => l.value === room.layout_type)?.label ?? room.layout_type ?? '-'
+  const layoutLabel = getLayoutLabel(room.layout_type)
   const facilities = parseFacilities(room.facilities)
+  const availabilityText = formatRoomAvailabilitySummary(room)
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className="grid lg:grid-cols-5">
         <div className="relative lg:col-span-2">
           {imgSrc ? (
             <img
               src={imgSrc}
-              alt={room.name}
+              alt={`${room.name} - ${room.faculty?.building ?? 'Undiksha'}`}
               className="h-64 w-full object-cover lg:h-full lg:min-h-[360px]"
             />
           ) : (
@@ -84,12 +71,6 @@ export default function RoomDetailCard({
               <span className={`size-2 rounded-full ${available ? 'bg-emerald-500' : 'bg-rose-500'}`} />
               {available ? 'Tersedia untuk dipinjam' : 'Sedang tidak tersedia'}
             </span>
-
-            <div className="flex items-center gap-2 text-sm">
-              <StarRow value={Math.round(Number(averageRating))} />
-              <span className="font-bold text-slate-900">{averageRating}</span>
-              <span className="text-slate-500">({reviewCount} ulasan)</span>
-            </div>
           </div>
 
           <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
@@ -100,7 +81,15 @@ export default function RoomDetailCard({
               'Ruangan perkuliahan dan kegiatan civitas akademika Universitas Pendidikan Ganesha.'}
           </p>
 
-          <dl className="mt-6 grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
+          <p className="mt-3 inline-flex w-fit items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${available ? 'bg-emerald-500' : 'bg-rose-500'}`}
+            />
+            <span>{availabilityText}</span>
+          </p>
+
+          <dl className="mt-5 grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
             <div>
               <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                 <BuildingIcon className="size-3.5" />
@@ -182,6 +171,6 @@ export default function RoomDetailCard({
           </div>
         </div>
       </div>
-    </div>
+    </article>
   )
 }

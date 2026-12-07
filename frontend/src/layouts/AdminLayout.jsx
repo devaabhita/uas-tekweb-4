@@ -2,18 +2,14 @@ import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
 import { useBooking } from '../utils/BookingContext.jsx'
-import { API_URL, api } from '../utils/api.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
-
-function readStoredJson(key, fallback = null) {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
-  } catch {
-    return fallback
-  }
-}
+import { api, apiPath } from '../utils/api.js'
+import {
+  clearAuthSession,
+  getAuthHeaders,
+  isAdminRole,
+  readStoredJson,
+  saveAuthSession,
+} from '../utils/authStorage.js'
 
 export default function AdminLayout() {
   const navigate = useNavigate()
@@ -51,7 +47,7 @@ export default function AdminLayout() {
 
     api
       .get(apiPath('/profile'), {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: getAuthHeaders(token),
       })
       .then((res) => {
         if (!active || !res.data) return
@@ -63,17 +59,16 @@ export default function AdminLayout() {
         if (nextRole) setRole(nextRole)
         setFaculty(nextFaculty)
 
-        localStorage.setItem('user', JSON.stringify(profile))
-        if (nextRole) localStorage.setItem('role', nextRole)
-        localStorage.setItem('faculty', JSON.stringify(nextFaculty))
+        saveAuthSession({
+          user: profile,
+          ...(nextRole ? { role: nextRole } : {}),
+          faculty: nextFaculty,
+        })
       })
       .catch((err) => {
         if (!active) return
         if (err.response?.status === 401) {
-          localStorage.removeItem('token')
-          localStorage.removeItem('role')
-          localStorage.removeItem('faculty')
-          localStorage.removeItem('user')
+          clearAuthSession()
           clearRooms()
           setToken(null)
         }
@@ -88,7 +83,7 @@ export default function AdminLayout() {
     return <Navigate to="/login" replace />
   }
 
-  if (role && role !== 'rektorat' && role !== 'admin_fakultas') {
+  if (role && !isAdminRole(role)) {
     return <Navigate to="/" replace />
   }
 
@@ -97,15 +92,12 @@ export default function AdminLayout() {
       await api.post(
         apiPath('/logout'),
         {},
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: getAuthHeaders(token) },
       )
     } catch {
       // Tetap bersihkan sesi lokal jika server tidak merespons atau token sudah kedaluwarsa.
     } finally {
-      localStorage.removeItem('token')
-      localStorage.removeItem('role')
-      localStorage.removeItem('faculty')
-      localStorage.removeItem('user')
+      clearAuthSession()
       clearRooms()
       setToken(null)
       navigate('/login', { replace: true })

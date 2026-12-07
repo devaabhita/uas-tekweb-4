@@ -30,3 +30,13 @@
     font-family: var(--font-display);
   }
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+}

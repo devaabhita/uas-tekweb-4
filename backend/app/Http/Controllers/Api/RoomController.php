@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\RoomResource;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\RoomAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -14,8 +15,12 @@ use Illuminate\Support\Str;
 
 class RoomController extends Controller
 {
+    public function __construct(
+        private readonly RoomAvailabilityService $availabilityService,
+    ) {}
+
     // GET /api/rooms (publik)
-    // Mendukung ?search=...&faculty_id=...&category_id=...&per_page=...&page=...
+    // Mendukung ?search=...&faculty_id=...&category_id=...&availability_date=...&per_page=...&page=...
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Room::with(['faculty', 'category'])
@@ -45,13 +50,30 @@ class RoomController extends Controller
         $perPage = min(max($request->integer('per_page', 100), 1), 1000);
         $rooms = $query->orderBy('room_id')->paginate($perPage);
 
+        $date = $this->resolveAvailabilityDate($request);
+        $this->availabilityService->attachAvailabilityToRooms($rooms->getCollection(), $date);
+
         return RoomResource::collection($rooms);
     }
 
-    // GET /api/rooms/{room} (publik)
-    public function show(Room $room): RoomResource
+    // GET /api/rooms/{room} (publik, mendukung room_id maupun slug)
+    public function show(Request $request, Room $room): RoomResource
     {
-        return new RoomResource($room->load(['faculty', 'category']));
+        $room->load(['faculty', 'category']);
+        $date = $this->resolveAvailabilityDate($request);
+        $this->availabilityService->attachAvailabilityToRooms(collect([$room]), $date);
+
+        return new RoomResource($room);
+    }
+
+    private function resolveAvailabilityDate(Request $request): string
+    {
+        $candidate = (string) $request->query('availability_date', '');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $candidate)) {
+            return $candidate;
+        }
+
+        return now()->toDateString();
     }
 
     // POST /api/rooms (butuh token: admin_fakultas atau rektorat)

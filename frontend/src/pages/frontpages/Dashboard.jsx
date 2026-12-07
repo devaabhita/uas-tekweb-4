@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import DashboardHero from '../../components/DashboardHero.jsx'
 import RoomCatalogSection from '../../components/RoomCatalogSection.jsx'
 import RoomFilters from '../../components/RoomFilters.jsx'
-import { api } from '../../utils/api.js'
+import { api, apiPath, unwrapData } from '../../utils/api.js'
 import { layoutTypes } from '../../utils/constants.js'
+import { isRoomAvailable } from '../../utils/roomHelpers.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const PAGE_SIZE = 9 // 3 kolom x 3 baris
@@ -20,20 +21,42 @@ export default function Dashboard() {
   const [facultyId, setFacultyId] = useState('all')
   const [categoryId, setCategoryId] = useState('all')
 
+  const dashboardJsonLd = useMemo(
+    () => ({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'Katalog Ruangan Kampus Undiksha',
+      description:
+        'Telusuri laboratorium, ruang kelas, ruang rapat, dan aula beserta waktu ketersediaan lintas 8 fakultas Universitas Pendidikan Ganesha.',
+      url: typeof window !== 'undefined' ? `${window.location.origin}/` : '',
+      numberOfItems: rooms.length,
+    }),
+    [rooms.length],
+  )
+
+  usePageSeo({
+    title: 'Katalog Ruangan & Jadwal Ketersediaan',
+    description:
+      'Cari dan pinjam ruangan kampus Undiksha lintas 8 fakultas lengkap dengan spesifikasi, fasilitas, dan waktu ketersediaan real-time.',
+    keywords:
+      'katalog ruangan Undiksha, jadwal ketersediaan ruangan, peminjaman aula, laboratorium, ruang rapat kampus',
+    canonicalPath: '/',
+    jsonLd: dashboardJsonLd,
+  })
+
   useEffect(() => {
     let active = true
 
     Promise.all([
-      api.get('/api/rooms', { params: { per_page: 1000 } }),
-      api.get('/api/faculties'),
-      api.get('/api/categories'),
+      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
+      api.get(apiPath('/faculties')),
+      api.get(apiPath('/categories')),
     ])
       .then(([roomsRes, facultiesRes, categoriesRes]) => {
         if (!active) return
-        const unwrap = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
-        setRooms(unwrap(roomsRes))
-        setFaculties(unwrap(facultiesRes))
-        setCategories(unwrap(categoriesRes))
+        setRooms(unwrapData(roomsRes))
+        setFaculties(unwrapData(facultiesRes))
+        setCategories(unwrapData(categoriesRes))
       })
       .catch(() => {
         if (!active) return
@@ -141,19 +164,11 @@ export default function Dashboard() {
     setSearchParams({}, { replace: true })
   }
 
-  // Semua ruangan yang cocok sedang tidak tersedia: tawarkan rekomendasi pengganti.
+  // Semua ruangan yang cocok sedang tidak tersedia: tawarkan bantuan Chatbot AI.
   const unavailableMatch =
-    hasFilter && results.length > 0 && results.every((room) => room.status !== 'available')
+    hasFilter && results.length > 0 && results.every((room) => !isRoomAvailable(room))
       ? results[0]
       : null
-
-  const chipClass = (active) =>
-    [
-      'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors',
-      active
-        ? 'border-brand-800 bg-brand-800 text-white'
-        : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400',
-    ].join(' ')
 
   return (
     <>

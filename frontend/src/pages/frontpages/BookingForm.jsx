@@ -8,7 +8,8 @@ import BookingSummaryAside from '../../components/BookingSummaryAside.jsx'
 import { ArrowLeftIcon } from '../../components/Icons.jsx'
 import { useBookingAvailability } from '../../hooks/useBookingAvailability.js'
 import { useBooking } from '../../utils/BookingContext.jsx'
-import { API_URL, api } from '../../utils/api.js'
+import { api, apiPath } from '../../utils/api.js'
+import { clearAuthSession, getAuthHeaders } from '../../utils/authStorage.js'
 import {
   buildBookingPayload,
   initialBookingForm,
@@ -16,14 +17,19 @@ import {
   todayISO,
   validateBookingForm,
 } from '../../utils/bookingValidation.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
+import { usePageSeo } from '../../utils/usePageSeo.js'
 
 export default function BookingForm() {
   const { rooms, totalRooms, removeRoom, clearRooms } = useBooking()
   const location = useLocation()
   const navigate = useNavigate()
   const token = localStorage.getItem('token')
+
+  usePageSeo({
+    title: 'Formulir Pengajuan Peminjaman',
+    description: 'Lengkapi data penanggung jawab dan jadwal penggunaan ruangan Undiksha.',
+    noIndex: true,
+  })
 
   const [form, setForm] = useState(() => initialBookingForm(readStoredUser()))
   const [errors, setErrors] = useState({})
@@ -69,7 +75,7 @@ export default function BookingForm() {
       const res = await api.post(
         apiPath('/bookings'),
         buildBookingPayload(form, rooms),
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: getAuthHeaders(token) },
       )
 
       const saved = res.data?.data
@@ -82,10 +88,7 @@ export default function BookingForm() {
       clearRooms()
     } catch (err) {
       if (err.response?.status === 401) {
-        localStorage.removeItem('token')
-        localStorage.removeItem('role')
-        localStorage.removeItem('faculty')
-        localStorage.removeItem('user')
+        clearAuthSession()
         clearRooms()
         navigate('/login', { state: { from: location }, replace: true })
         return

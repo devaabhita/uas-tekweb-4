@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { API_URL, api } from '../utils/api.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
+import { api, apiPath, unwrapData } from '../utils/api.js'
+import { getAuthHeaders } from '../utils/authStorage.js'
 
 const statusLabels = {
   pending: { label: 'Menunggu persetujuan', badge: 'bg-amber-50 text-amber-800' },
@@ -19,11 +18,11 @@ export default function BookingHistory({ token }) {
 
     api
       .get(apiPath('/bookings'), {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: getAuthHeaders(token),
       })
       .then((res) => {
         if (!active) return
-        setMyBookings(Array.isArray(res.data) ? res.data : (res.data?.data ?? []))
+        setMyBookings(unwrapData(res))
       })
       .catch(() => {
         if (!active) return

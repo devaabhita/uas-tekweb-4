@@ -113,8 +113,8 @@ class BookingAndUserRoleTest extends TestCase
             'activity_name' => 'Seminar Pendidikan',
             'start_date' => '2026-12-10',
             'end_date' => '2026-12-10',
-            'start_time' => '08:00',
-            'end_time' => '12:00',
+            'start_time' => '07:30',
+            'end_time' => '11:20',
             'participants' => 30,
         ]);
 
@@ -136,8 +136,8 @@ class BookingAndUserRoleTest extends TestCase
             'activity_name' => 'Pentas Seni Mahasiswa',
             'start_date' => '2026-12-11',
             'end_date' => '2026-12-11',
-            'start_time' => '09:00',
-            'end_time' => '11:00',
+            'start_time' => '08:30',
+            'end_time' => '11:20',
             'participants' => 25,
         ])->assertStatus(201);
 
@@ -179,7 +179,7 @@ class BookingAndUserRoleTest extends TestCase
         $this->getJson('/api/bookings')->assertOk()->assertJsonCount(2);
     }
 
-    public function test_booking_time_only_allows_00_or_30_minutes(): void
+    public function test_booking_time_only_allows_lecture_session_a_to_p_schedule(): void
     {
         $this->seedAll();
 
@@ -197,7 +197,7 @@ class BookingAndUserRoleTest extends TestCase
             'activity_name' => 'Rapat Pengurus',
             'start_date' => '2026-12-10',
             'end_date' => '2026-12-10',
-            'start_time' => '13:15',
+            'start_time' => '08:00',
             'end_time' => '15:45',
             'participants' => 20,
         ])
@@ -234,23 +234,23 @@ class BookingAndUserRoleTest extends TestCase
             'activity_name' => 'Seminar Siang',
             'start_date' => '2026-12-15',
             'end_date' => '2026-12-15',
-            'start_time' => '13:00',
-            'end_time' => '15:00',
+            'start_time' => '12:30',
+            'end_time' => '15:20',
             'participants' => 20,
         ];
 
-        // User 1 booking 13:00 - 15:00
+        // User 1 booking Sesi F-H (12:30 - 15:20)
         Sanctum::actingAs($user1);
         $b1 = $this->postJson('/api/bookings', $basePayload)->assertStatus(201);
         $booking1Id = $b1->json('data.booking_id');
 
-        // User 2 juga terlanjur ajukan pending di jam 13:30 - 14:30 sebelum admin approve
+        // User 2 juga terlanjur ajukan pending di Sesi G (13:20 - 14:20) sebelum admin approve
         Sanctum::actingAs($user2);
         $b2 = $this->postJson('/api/bookings', array_merge($basePayload, [
             'borrower_name' => 'Peminjam Dua',
             'email' => 'user2@kampus.test',
-            'start_time' => '13:30',
-            'end_time' => '14:30',
+            'start_time' => '13:20',
+            'end_time' => '14:20',
         ]))->assertStatus(201);
         $booking2Id = $b2->json('data.booking_id');
 
@@ -264,35 +264,35 @@ class BookingAndUserRoleTest extends TestCase
         $this->patchJson("/api/bookings/{$booking2Id}/status", ['status' => 'approved'])
             ->assertStatus(422);
 
-        // Endpoint availability mengembalikan slot 13:00 - 15:00
+        // Endpoint availability mengembalikan slot 12:30 - 15:20
         $this->getJson("/api/bookings/availability?room_ids[]={$room->room_id}&start_date=2026-12-15&end_date=2026-12-15")
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.start_time', '13:00')
-            ->assertJsonPath('data.0.end_time', '15:00');
+            ->assertJsonPath('data.0.start_time', '12:30')
+            ->assertJsonPath('data.0.end_time', '15:20');
 
-        // User 2 mencoba booking jam yang sama atau bertabrakan (14:00 - 16:00) -> ditolak 422
+        // User 2 mencoba booking jam yang sama atau bertabrakan (14:30 - 16:20) -> ditolak 422
         Sanctum::actingAs($user2);
         $this->postJson('/api/bookings', array_merge($basePayload, [
             'borrower_name' => 'Peminjam Dua',
             'email' => 'user2@kampus.test',
-            'start_time' => '13:00',
-            'end_time' => '15:00',
+            'start_time' => '12:30',
+            'end_time' => '15:20',
         ]))->assertStatus(422);
 
         $this->postJson('/api/bookings', array_merge($basePayload, [
             'borrower_name' => 'Peminjam Dua',
             'email' => 'user2@kampus.test',
-            'start_time' => '14:00',
-            'end_time' => '16:00',
+            'start_time' => '14:30',
+            'end_time' => '16:20',
         ]))->assertStatus(422);
 
-        // User 2 booking di jam yang tidak bertabrakan (15:00 - 17:00) -> berhasil 201
+        // User 2 booking di sesi yang tidak bertabrakan (Sesi I-J: 15:30 - 17:20) -> berhasil 201
         $this->postJson('/api/bookings', array_merge($basePayload, [
             'borrower_name' => 'Peminjam Dua',
             'email' => 'user2@kampus.test',
-            'start_time' => '15:00',
-            'end_time' => '17:00',
+            'start_time' => '15:30',
+            'end_time' => '17:20',
         ]))->assertStatus(201);
     }
 }

@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { API_URL, api } from '../utils/api.js'
-
-const apiPath = (path) => (API_URL.replace(/\/+$/, '').endsWith('/api') ? path : `/api${path}`)
+import { api, apiPath } from '../utils/api.js'
 
 export function useBookingAvailability(token, rooms, form) {
   const [approvedSlots, setApprovedSlots] = useState([])

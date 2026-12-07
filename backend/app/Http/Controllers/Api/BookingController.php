@@ -5,13 +5,19 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Room;
+use App\Services\RoomAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
 {
+    public function __construct(
+        private readonly RoomAvailabilityService $availabilityService,
+    ) {}
+
     public function availability(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -25,28 +31,23 @@ class BookingController extends Controller
         $startDate = $validated['start_date'];
         $endDate = $validated['end_date'] ?? $startDate;
 
-        $bookings = Booking::with(['rooms' => fn ($q) => $q->whereIn('rooms.room_id', $roomIds)->select('rooms.room_id', 'rooms.name')])
-            ->where('status', 'approved')
-            ->where('start_date', '<=', $endDate)
-            ->where('end_date', '>=', $startDate)
-            ->whereHas('rooms', fn ($q) => $q->whereIn('rooms.room_id', $roomIds))
-            ->orderBy('start_date')
-            ->orderBy('start_time')
-            ->get()
-            ->map(fn (Booking $booking) => [
-                'booking_id' => $booking->booking_id,
-                'start_date' => $booking->start_date,
-                'end_date' => $booking->end_date,
-                'start_time' => substr((string) $booking->start_time, 0, 5),
-                'end_time' => substr((string) $booking->end_time, 0, 5),
-                'rooms' => $booking->rooms->map(fn (Room $room) => [
-                    'room_id' => $room->room_id,
-                    'name' => $room->name,
-                ])->values(),
-            ])
-            ->values();
+        $bookings = $this->availabilityService->getApprovedBookingsForRooms($roomIds, $startDate, $endDate);
 
-        return response()->json(['data' => $bookings]);
+        $response = ['data' => $bookings];
+        if (count($roomIds) === 1 && $startDate === $endDate) {
+            $slots = $bookings->map(fn (array $b) => [
+                'start_time' => $b['start_time'],
+                'end_time' => $b['end_time'],
+            ])->all();
+
+            $response['operational_hours'] = [
+                'start_time' => RoomAvailabilityService::OPEN_TIME,
+                'end_time' => RoomAvailabilityService::CLOSE_TIME,
+            ];
+            $response['available_windows'] = $this->availabilityService->computeAvailableWindows($slots);
+        }
+
+        return response()->json($response);
     }
 
     public function index(Request $request): JsonResponse
@@ -83,13 +84,13 @@ class BookingController extends Controller
             'activity_name' => 'required|string|min:5|max:200',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
-            'start_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
-            'end_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
+            'start_time' => ['required', Rule::in(RoomAvailabilityService::sessionStartTimes())],
+            'end_time' => ['required', Rule::in(RoomAvailabilityService::sessionEndTimes())],
             'participants' => 'required|integer|min:1',
             'notes' => 'nullable|string|max:1000',
         ], [
-            'start_time.regex' => 'Jam mulai hanya boleh menggunakan menit 00 atau 30.',
-            'end_time.regex' => 'Jam selesai hanya boleh menggunakan menit 00 atau 30.',
+            'start_time.in' => 'Jam mulai harus sesuai jadwal sesi kuliah A–P (07:30–22:30 WITA).',
+            'end_time.in' => 'Jam selesai harus sesuai jadwal sesi kuliah A–P (08:20–23:20 WITA).',
         ]);
 
         if ($validated['end_time'] <= $validated['start_time']) {
@@ -107,11 +108,11 @@ class BookingController extends Controller
             ], 422);
         }
 
-        $startTime = $this->normalizeTime($validated['start_time']);
-        $endTime = $this->normalizeTime($validated['end_time']);
+        $startTime = $this->availabilityService->normalizeTime($validated['start_time']);
+        $endTime = $this->availabilityService->normalizeTime($validated['end_time']);
 
         $result = DB::transaction(function () use ($request, $validated, $roomIds, $startTime, $endTime) {
-            $conflict = $this->findConflictingBooking(
+            $conflict = $this->availabilityService->findConflictingBooking(
                 $roomIds,
                 $validated['start_date'],
                 $validated['end_date'],
@@ -153,7 +154,7 @@ class BookingController extends Controller
 
         if (isset($result['conflict'])) {
             return response()->json([
-                'message' => $this->formatConflictMessage($result['conflict']),
+                'message' => $this->availabilityService->formatConflictMessage($result['conflict']),
             ], 422);
         }
 
@@ -183,12 +184,12 @@ class BookingController extends Controller
         if ($validated['status'] === 'approved') {
             $conflict = DB::transaction(function () use ($booking, $validated) {
                 $roomIds = $booking->rooms()->pluck('rooms.room_id')->all();
-                $conflict = $this->findConflictingBooking(
+                $conflict = $this->availabilityService->findConflictingBooking(
                     $roomIds,
                     $booking->start_date,
                     $booking->end_date,
-                    $this->normalizeTime((string) $booking->start_time),
-                    $this->normalizeTime((string) $booking->end_time),
+                    $this->availabilityService->normalizeTime((string) $booking->start_time),
+                    $this->availabilityService->normalizeTime((string) $booking->end_time),
                     $booking->booking_id,
                 );
 
@@ -206,7 +207,7 @@ class BookingController extends Controller
 
             if ($conflict) {
                 return response()->json([
-                    'message' => $this->formatConflictMessage($conflict),
+                    'message' => $this->availabilityService->formatConflictMessage($conflict),
                 ], 422);
             }
         } else {
@@ -222,38 +223,5 @@ class BookingController extends Controller
             'message' => 'Status pengajuan berhasil diperbarui',
             'data' => $booking,
         ]);
-    }
-
-    private function normalizeTime(string $time): string
-    {
-        return strlen($time) === 5 ? "{$time}:00" : $time;
-    }
-
-    private function findConflictingBooking(
-        array $roomIds,
-        string $startDate,
-        string $endDate,
-        string $startTime,
-        string $endTime,
-        ?int $ignoreBookingId = null,
-    ): ?Booking {
-        return Booking::with(['rooms' => fn ($q) => $q->whereIn('rooms.room_id', $roomIds)])
-            ->where('status', 'approved')
-            ->when($ignoreBookingId, fn ($q) => $q->where('booking_id', '!=', $ignoreBookingId))
-            ->where('start_date', '<=', $endDate)
-            ->where('end_date', '>=', $startDate)
-            ->where('start_time', '<', $endTime)
-            ->where('end_time', '>', $startTime)
-            ->whereHas('rooms', fn ($q) => $q->whereIn('rooms.room_id', $roomIds))
-            ->first();
-    }
-
-    private function formatConflictMessage(Booking $conflict): string
-    {
-        $roomNames = $conflict->rooms->pluck('name')->implode(', ');
-        $start = substr((string) $conflict->start_time, 0, 5);
-        $end = substr((string) $conflict->end_time, 0, 5);
-
-        return "Ruangan {$roomNames} sudah dibooking dan disetujui pada {$conflict->start_date} s.d. {$conflict->end_date} pukul {$start}–{$end}. Silakan pilih jam atau ruangan lain.";
     }
 }

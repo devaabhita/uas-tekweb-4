@@ -3,13 +3,13 @@ import { CheckIcon } from './Icons.jsx'
 
 export default function BookingReceipt({ receipt }) {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8">
+    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8 print:max-w-none print:px-0 print:py-0">
+      <div className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <div className="flex flex-col items-center text-center">
-          <div className="flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+          <div className="flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 print:hidden">
             <CheckIcon className="size-7" />
           </div>
-          <span className="mt-4 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+          <span className="mt-4 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 print:mt-0">
             Kode Pengajuan: {receipt.code}
           </span>
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
@@ -74,7 +74,7 @@ export default function BookingReceipt({ receipt }) {
           </ul>
         </div>
 
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
+        <div className="mt-8 flex flex-wrap justify-center gap-3 print:hidden">
           <button
             type="button"
             onClick={() => window.print()}
