@@ -3,25 +3,29 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\FacultyResource;
 use App\Models\Faculty;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class FacultyController extends Controller
 {
-    public function index()
+    public function index(): JsonResponse
     {
-        return response()->json(Faculty::orderBy('faculty_id')->get());
+        return response()->json(
+            FacultyResource::collection(Faculty::orderBy('faculty_id')->get())
+        );
     }
 
-    public function show(Faculty $faculty)
+    public function show(Faculty $faculty): JsonResponse
     {
-        return response()->json($faculty);
+        return response()->json(new FacultyResource($faculty));
     }
 
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse
     {
-        $this->hanyaRektorat($request);
+        $this->authorizeRektorat($request);
 
         $validated = $request->validate([
             'name' => 'required|string|max:150|unique:faculties,name',
@@ -33,13 +37,13 @@ class FacultyController extends Controller
 
         return response()->json([
             'message' => 'Fakultas berhasil ditambahkan',
-            'data' => $faculty,
+            'data' => new FacultyResource($faculty),
         ], 201);
     }
 
-    public function update(Request $request, Faculty $faculty)
+    public function update(Request $request, Faculty $faculty): JsonResponse
     {
-        $this->hanyaRektorat($request);
+        $this->authorizeRektorat($request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150',
@@ -53,13 +57,13 @@ class FacultyController extends Controller
 
         return response()->json([
             'message' => 'Fakultas berhasil diperbarui',
-            'data' => $faculty,
+            'data' => new FacultyResource($faculty),
         ]);
     }
 
-    public function destroy(Request $request, Faculty $faculty)
+    public function destroy(Request $request, Faculty $faculty): JsonResponse
     {
-        $this->hanyaRektorat($request);
+        $this->authorizeRektorat($request);
 
         if ($faculty->rooms()->exists() || $faculty->users()->exists()) {
             return response()->json([
@@ -71,8 +75,8 @@ class FacultyController extends Controller
 
         return response()->json(['message' => 'Fakultas berhasil dihapus']);
     }
-    
-    private function hanyaRektorat(Request $request): void
+
+    private function authorizeRektorat(Request $request): void
     {
         abort_unless(
             $request->user()->isRektorat(),

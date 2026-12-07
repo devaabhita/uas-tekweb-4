@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { PlusIcon, SearchIcon, TrashIcon, XIcon } from '../../components/Icons.jsx'
-import { api, apiPath, parseFacilities, resolveRoomImg, unwrapData } from '../../utils/api.js'
+import { PlusIcon, SearchIcon } from '../../components/Icons.jsx'
+import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal.jsx'
+import FeedbackBanner from '../../components/admin/FeedbackBanner.jsx'
+import RoomFormModal from '../../components/admin/RoomFormModal.jsx'
+import RoomTable from '../../components/admin/RoomTable.jsx'
+import { api, apiPath, resolveRoomImg, unwrapData } from '../../utils/api.js'
 import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
-import { defaultFacultyTheme, facultyTheme, layoutTypes } from '../../utils/constants.js'
-import { getLayoutLabel, isRoomAvailable } from '../../utils/roomHelpers.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
 
 const emptyForm = (defaultFacultyId = '') => ({
@@ -53,7 +55,7 @@ export default function RoomManage() {
   const [faculties, setFaculties] = useState([])
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
-  const [feedback, setFeedback] = useState(null) // { type: 'success'|'error', text: string }
+  const [feedback, setFeedback] = useState(null)
 
   const [search, setSearch] = useState('')
   const [filterFaculty, setFilterFaculty] = useState('all')
@@ -273,7 +275,6 @@ export default function RoomManage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      {/* Header */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
@@ -296,27 +297,7 @@ export default function RoomManage() {
         </button>
       </div>
 
-      {feedback && (
-        <div
-          role="status"
-          className={[
-            'flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium',
-            feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-800',
-          ].join(' ')}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            aria-label="Tutup notifikasi"
-            className="rounded-md p-1 hover:bg-black/5"
-          >
-            <XIcon className="size-4" />
-          </button>
-        </div>
-      )}
+      <FeedbackBanner feedback={feedback} onClose={() => setFeedback(null)} />
 
       {/* Filter Bar */}
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -378,374 +359,45 @@ export default function RoomManage() {
         </div>
       </div>
 
-      {/* Tabel Ruangan */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-12 text-center text-sm text-slate-500">Memuat daftar ruangan...</div>
-        ) : visibleRooms.length === 0 ? (
-          <div className="p-12 text-center">
-            <p className="text-base font-bold text-slate-800">Tidak ada ruangan ditemukan</p>
-            <p className="mt-1 text-sm text-slate-500">
-              Coba ubah filter pencarian atau tambahkan ruangan baru.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
-                <tr>
-                  <th className="px-4 py-3.5">Ruangan</th>
-                  <th className="px-4 py-3.5">Fakultas & Gedung</th>
-                  <th className="px-4 py-3.5">Kategori</th>
-                  <th className="px-4 py-3.5">Spesifikasi</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-4 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleRooms.map((room) => {
-                  const id = room.room_id ?? room.id
-                  const imgSrc = resolveRoomImg(room)
-                  const available = isRoomAvailable(room)
-                  const theme = facultyTheme[room.faculty?.code] ?? defaultFacultyTheme
-                  const facilities = parseFacilities(room.facilities)
+      <RoomTable
+        loading={loading}
+        rooms={visibleRooms}
+        onEdit={openEditModal}
+        onDelete={setDeleteTarget}
+      />
 
-                  return (
-                    <tr key={id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          {imgSrc ? (
-                            <img
-                              src={imgSrc}
-                              alt={room.name}
-                              className="size-12 shrink-0 rounded-lg border border-slate-200 object-cover"
-                            />
-                          ) : (
-                            <div
-                              className="flex size-12 shrink-0 items-center justify-center rounded-lg text-xs font-bold"
-                              style={{ backgroundColor: theme.bg, color: theme.fg }}
-                            >
-                              {room.faculty?.code ?? 'RK'}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-900">{room.name}</p>
-                            {facilities.length > 0 && (
-                              <p className="mt-0.5 max-w-xs truncate text-xs text-slate-500">
-                                {facilities.join(', ')}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold text-slate-800">{room.faculty?.code ?? '-'}</p>
-                        <p className="text-xs text-slate-500">{room.faculty?.building ?? '-'}</p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                          {room.category?.category ?? room.category?.name ?? '-'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600">
-                        <p className="font-semibold text-slate-800">{room.capacity} orang</p>
-                        <p>
-                          Lt. {room.floor ?? '-'} · {getLayoutLabel(room.layout_type)}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={[
-                            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold',
-                            available ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700',
-                          ].join(' ')}
-                        >
-                          <span className={`size-1.5 rounded-full ${available ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                          {available ? 'Tersedia' : 'Tidak tersedia'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(room)}
-                            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(room)}
-                            aria-label={`Hapus ${room.name}`}
-                            className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                          >
-                            <TrashIcon className="size-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <RoomFormModal
+        open={modalOpen}
+        editingRoom={editingRoom}
+        isRektorat={isRektorat}
+        faculty={faculty}
+        faculties={faculties}
+        categories={categories}
+        form={form}
+        setForm={setForm}
+        previewUrl={previewUrl}
+        formError={formError}
+        saving={saving}
+        onFileChange={handleFileChange}
+        onClose={() => setModalOpen(false)}
+        onSubmit={handleSubmit}
+      />
 
-      {/* Modal Tambah / Edit Ruangan */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="room-modal-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <h2 id="room-modal-title" className="font-display text-xl font-bold text-slate-900">
-                {editingRoom ? 'Edit Data Ruangan' : 'Tambah Ruangan Baru'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label="Tutup modal"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-              >
-                <XIcon className="size-5" />
-              </button>
-            </div>
-
-            {formError && (
-              <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label htmlFor="rm-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Nama Ruangan <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="rm-name"
-                    type="text"
-                    value={form.name}
-                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="Contoh: Laboratorium Komputer 1"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="rm-faculty" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Fakultas / Gedung <span className="text-rose-600">*</span>
-                  </label>
-                  {isRektorat ? (
-                    <select
-                      id="rm-faculty"
-                      value={form.faculty_id}
-                      onChange={(e) => setForm((p) => ({ ...p, faculty_id: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                      required
-                    >
-                      <option value="">Pilih fakultas</option>
-                      {faculties.map((f) => (
-                        <option key={f.faculty_id ?? f.id} value={f.faculty_id ?? f.id}>
-                          {f.code} - {f.building}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <div className="rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-sm font-semibold text-slate-700">
-                      {faculty?.code} — {faculty?.building} (Otomatis sesuai akun)
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="rm-category" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Kategori <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="rm-category"
-                    value={form.category_id}
-                    onChange={(e) => setForm((p) => ({ ...p, category_id: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                    required
-                  >
-                    <option value="">Pilih kategori</option>
-                    {categories.map((c) => (
-                      <option key={c.category_id ?? c.id} value={c.category_id ?? c.id}>
-                        {c.category ?? c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="rm-capacity" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Kapasitas (Orang) <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="rm-capacity"
-                    type="number"
-                    min="1"
-                    value={form.capacity}
-                    onChange={(e) => setForm((p) => ({ ...p, capacity: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="rm-floor" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Lantai <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="rm-floor"
-                    type="number"
-                    min="1"
-                    value={form.floor}
-                    onChange={(e) => setForm((p) => ({ ...p, floor: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="rm-layout" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Tipe Tata Letak
-                  </label>
-                  <select
-                    id="rm-layout"
-                    value={form.layout_type}
-                    onChange={(e) => setForm((p) => ({ ...p, layout_type: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    {layoutTypes.map((l) => (
-                      <option key={l.value} value={l.value}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="rm-status" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Status Ketersediaan
-                  </label>
-                  <select
-                    id="rm-status"
-                    value={form.status}
-                    onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="available">Tersedia</option>
-                    <option value="unavailable">Tidak tersedia</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label htmlFor="rm-facilities" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Fasilitas (pisahkan dengan koma)
-                  </label>
-                  <input
-                    id="rm-facilities"
-                    type="text"
-                    value={form.facilities}
-                    onChange={(e) => setForm((p) => ({ ...p, facilities: e.target.value }))}
-                    placeholder="Contoh: Proyektor, AC, Wi-Fi, Sound system"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label htmlFor="rm-description" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Deskripsi Ruangan
-                  </label>
-                  <textarea
-                    id="rm-description"
-                    rows="3"
-                    value={form.description}
-                    onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                    placeholder="Keterangan singkat lokasi, kegunaan, atau ketentuan pemakaian..."
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label htmlFor="rm-img" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Foto Ruangan (opsional)
-                  </label>
-                  <input
-                    id="rm-img"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-brand-900 hover:file:bg-brand-100"
-                  />
-                  {previewUrl && (
-                    <img
-                      src={previewUrl}
-                      alt="Pratinjau foto ruangan"
-                      className="mt-3 h-40 w-full rounded-xl border border-slate-200 object-cover"
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-brand-800 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:bg-brand-400"
-                >
-                  {saving ? 'Menyimpan...' : editingRoom ? 'Simpan Perubahan' : 'Simpan Ruangan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Konfirmasi Hapus */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
-          <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="font-display text-lg font-bold text-slate-900">Hapus Ruangan?</h2>
-            <p className="mt-2 text-sm text-slate-600">
+      <ConfirmDeleteModal
+        target={deleteTarget}
+        title="Hapus Ruangan?"
+        description={
+          deleteTarget && (
+            <>
               Ruangan <strong className="text-slate-900">{deleteTarget.name}</strong> akan dihapus permanen
               dari sistem beserta fotonya.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={handleDelete}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:bg-rose-400"
-              >
-                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          )
+        }
+        deleting={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

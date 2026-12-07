@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { PlusIcon, SearchIcon, TrashIcon, XIcon } from '../../components/Icons.jsx'
+import { PlusIcon, SearchIcon, TrashIcon } from '../../components/Icons.jsx'
+import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal.jsx'
+import FacultyFormModal from '../../components/admin/FacultyFormModal.jsx'
+import FeedbackBanner from '../../components/admin/FeedbackBanner.jsx'
 import { api, apiPath, unwrapData } from '../../utils/api.js'
 import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
 import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
@@ -229,27 +232,7 @@ export default function FacultyManage() {
         </button>
       </div>
 
-      {feedback && (
-        <div
-          role="status"
-          className={[
-            'flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium',
-            feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-800',
-          ].join(' ')}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            aria-label="Tutup notifikasi"
-            className="rounded-md p-1 hover:bg-black/5"
-          >
-            <XIcon className="size-4" />
-          </button>
-        </div>
-      )}
+      <FeedbackBanner feedback={feedback} onClose={() => setFeedback(null)} />
 
       {/* Search */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -340,132 +323,32 @@ export default function FacultyManage() {
         </div>
       )}
 
-      {/* Modal Tambah / Edit Fakultas */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="faculty-modal-title"
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <h2 id="faculty-modal-title" className="font-display text-xl font-bold text-slate-900">
-                {editingFaculty ? 'Edit Data Fakultas' : 'Tambah Fakultas Baru'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label="Tutup modal"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-              >
-                <XIcon className="size-5" />
-              </button>
-            </div>
+      <FacultyFormModal
+        open={modalOpen}
+        editingFaculty={editingFaculty}
+        form={form}
+        setForm={setForm}
+        formError={formError}
+        saving={saving}
+        onClose={() => setModalOpen(false)}
+        onSubmit={handleSubmit}
+      />
 
-            {formError && (
-              <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="fac-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Nama Fakultas <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  id="fac-name"
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                  placeholder="Contoh: Fakultas Teknik dan Kejuruan"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
-                  required
-                />
-              </div>
-
-              <div>
-                <label htmlFor="fac-code" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Kode Singkatan <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  id="fac-code"
-                  type="text"
-                  maxLength="20"
-                  value={form.code}
-                  onChange={(e) => setForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
-                  placeholder="Contoh: FTK"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
-                  required
-                />
-              </div>
-
-              <div>
-                <label htmlFor="fac-building" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Nama Gedung <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  id="fac-building"
-                  type="text"
-                  value={form.building}
-                  onChange={(e) => setForm((p) => ({ ...p, building: e.target.value }))}
-                  placeholder="Contoh: Gedung FTK"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/20"
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-brand-800 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:bg-brand-400"
-                >
-                  {saving ? 'Menyimpan...' : editingFaculty ? 'Simpan Perubahan' : 'Tambah Fakultas'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Konfirmasi Hapus */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
-          <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="font-display text-lg font-bold text-slate-900">Hapus Fakultas?</h2>
-            <p className="mt-2 text-sm text-slate-600">
+      <ConfirmDeleteModal
+        target={deleteTarget}
+        title="Hapus Fakultas?"
+        description={
+          deleteTarget && (
+            <>
               Anda akan menghapus <strong className="text-slate-900">{deleteTarget.name}</strong> ({deleteTarget.code}).
               Fakultas yang masih memiliki ruangan atau akun admin akan ditolak oleh sistem.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={handleDelete}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:bg-rose-400"
-              >
-                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          )
+        }
+        deleting={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

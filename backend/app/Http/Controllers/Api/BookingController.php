@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\BookingResource;
 use App\Models\Booking;
 use App\Models\Room;
+use App\Models\User;
 use App\Services\RoomAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,14 +63,17 @@ class BookingController extends Controller
         ])
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')));
 
-        if ($user->isRektorat()) {
-        } elseif ($user->isAdmin()) {
-            $query->whereHas('rooms', fn ($q) => $q->where('faculty_id', $user->faculty_id));
-        } else {
-            $query->where('user_id', $user->id);
+        if (! $user->isRektorat()) {
+            if ($user->isAdmin()) {
+                $query->whereHas('rooms', fn ($q) => $q->where('faculty_id', $user->faculty_id));
+            } else {
+                $query->where('user_id', $user->id);
+            }
         }
 
-        return response()->json($query->latest('booking_id')->get());
+        return response()->json(
+            BookingResource::collection($query->latest('booking_id')->get())
+        );
     }
 
     public function store(Request $request): JsonResponse
@@ -124,14 +129,9 @@ class BookingController extends Controller
                 return ['conflict' => $conflict];
             }
 
-            $code = 'BK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-            while (Booking::where('booking_code', $code)->exists()) {
-                $code = 'BK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-            }
-
             $booking = Booking::create([
                 'user_id' => $request->user()->id,
-                'booking_code' => $code,
+                'booking_code' => $this->generateUniqueBookingCode(),
                 'borrower_name' => $validated['borrower_name'],
                 'identity_number' => $validated['identity_number'],
                 'email' => $validated['email'],
@@ -162,19 +162,13 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Pengajuan peminjaman berhasil dikirim',
-            'data' => $booking,
+            'data' => new BookingResource($booking),
         ], 201);
     }
 
     public function updateStatus(Request $request, Booking $booking): JsonResponse
     {
-        $user = $request->user();
-        abort_unless($user->isAdmin(), 403, 'Hanya admin yang boleh memproses pengajuan booking.');
-
-        if (! $user->isRektorat()) {
-            $belongsToFaculty = $booking->rooms()->where('faculty_id', $user->faculty_id)->exists();
-            abort_unless($belongsToFaculty, 403, 'Anda tidak memiliki akses untuk pengajuan fakultas lain.');
-        }
+        $this->authorizeBookingDecision($request->user(), $booking);
 
         $validated = $request->validate([
             'status' => 'required|in:approved,rejected',
@@ -221,7 +215,28 @@ class BookingController extends Controller
 
         return response()->json([
             'message' => 'Status pengajuan berhasil diperbarui',
-            'data' => $booking,
+            'data' => new BookingResource($booking),
         ]);
+    }
+
+    private function generateUniqueBookingCode(): string
+    {
+        do {
+            $code = 'BK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+        } while (Booking::where('booking_code', $code)->exists());
+
+        return $code;
+    }
+
+    private function authorizeBookingDecision(User $user, Booking $booking): void
+    {
+        abort_unless($user->isAdmin(), 403, 'Hanya admin yang boleh memproses pengajuan booking.');
+
+        if ($user->isRektorat()) {
+            return;
+        }
+
+        $belongsToFaculty = $booking->rooms()->where('faculty_id', $user->faculty_id)->exists();
+        abort_unless($belongsToFaculty, 403, 'Anda tidak memiliki akses untuk pengajuan fakultas lain.');
     }
 }

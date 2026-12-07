@@ -1,17 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { SearchIcon } from '../../components/Icons.jsx'
+import AdminBookingTable from '../../components/admin/AdminBookingTable.jsx'
+import AdminFacultySummaryTable from '../../components/admin/AdminFacultySummaryTable.jsx'
 import { api, apiPath, unwrapData } from '../../utils/api.js'
 import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
-import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
 import { getLayoutLabel, isRoomAvailable } from '../../utils/roomHelpers.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
-
-const bookingStatusBadge = {
-  pending: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-800' },
-  approved: { label: 'Disetujui', cls: 'bg-emerald-50 text-emerald-700' },
-  rejected: { label: 'Ditolak', cls: 'bg-rose-50 text-rose-700' },
-}
 
 export default function AdminDashboard() {
   const outlet = useOutletContext() || {}
@@ -242,105 +237,8 @@ export default function AdminDashboard() {
         </div>
       </section>
 
-      {/* Tabel Monitoring 8 Fakultas (khusus Rektorat) */}
       {isRektorat && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900">
-                Monitoring 8 Fakultas & Gedung
-              </h2>
-              <p className="text-xs text-slate-500">
-                Rekap jumlah ruangan, ketersediaan, dan total kapasitas tiap fakultas.
-              </p>
-            </div>
-            <Link
-              to="/admin/faculties"
-              className="text-xs font-semibold text-brand-800 hover:underline sm:text-sm"
-            >
-              Kelola Fakultas →
-            </Link>
-          </div>
-
-          <div className="overflow-x-auto">
-            {loading ? (
-              <div className="p-8 text-center text-sm text-slate-500">Memuat data fakultas...</div>
-            ) : facultySummary.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">Belum ada data fakultas.</div>
-            ) : (
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
-                  <tr>
-                    <th className="px-6 py-3.5">No</th>
-                    <th className="px-6 py-3.5">Fakultas</th>
-                    <th className="px-6 py-3.5">Gedung</th>
-                    <th className="px-6 py-3.5 text-right">Total Ruangan</th>
-                    <th className="px-6 py-3.5 text-right">Tersedia</th>
-                    <th className="px-6 py-3.5 text-right">Tidak Tersedia</th>
-                    <th className="px-6 py-3.5 text-right">Kapasitas</th>
-                    <th className="px-6 py-3.5 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {facultySummary.map((fac, idx) => {
-                    const theme = facultyTheme[fac.code] ?? defaultFacultyTheme
-                    const logo = facultyLogos[fac.code]
-                    return (
-                      <tr key={fac.fid} className="hover:bg-slate-50/70">
-                        <td className="px-6 py-3.5 text-xs font-semibold text-slate-500 tabular-nums">
-                          {idx + 1}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className="flex size-9 shrink-0 items-center justify-center rounded-lg p-1"
-                              style={{ backgroundColor: theme.bg, color: theme.fg }}
-                            >
-                              {logo ? (
-                                <img src={logo} alt={fac.code} className="size-full object-contain" />
-                              ) : (
-                                <span className="font-display text-xs font-bold">{fac.code}</span>
-                              )}
-                            </div>
-                            <div>
-                              <span className="font-bold text-slate-900">{fac.code}</span>
-                              <p className="text-xs text-slate-500">{fac.name}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-3.5 text-slate-700">{fac.building}</td>
-                        <td className="px-6 py-3.5 text-right font-semibold text-slate-900 tabular-nums">
-                          {fac.totalRooms}
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 tabular-nums">
-                            {fac.availableRooms}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 tabular-nums">
-                            {fac.unavailableRooms}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5 text-right text-slate-700 tabular-nums">
-                          {fac.totalCapacity} org
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <Link
-                            to="/admin/rooms"
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-50"
-                          >
-                            Lihat
-                          </Link>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
+        <AdminFacultySummaryTable loading={loading} facultySummary={facultySummary} />
       )}
 
       {/* Tabel Rekap Kategori */}
@@ -502,98 +400,12 @@ export default function AdminDashboard() {
         </div>
       </section>
 
-      {/* Tabel Pengajuan Booking */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-6 py-4">
-          <h2 className="font-display text-lg font-bold text-slate-900">
-            Pengajuan Peminjaman Ruangan ({bookings.length})
-          </h2>
-          <p className="text-xs text-slate-500">
-            Daftar pengajuan booking dari user sesuai cakupan akses Anda.
-          </p>
-        </div>
-
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="p-8 text-center text-sm text-slate-500">Memuat pengajuan booking...</div>
-          ) : bookings.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              Belum ada pengajuan peminjaman masuk.
-            </div>
-          ) : (
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
-                <tr>
-                  <th className="px-6 py-3.5">Kode</th>
-                  <th className="px-6 py-3.5">Peminjam</th>
-                  <th className="px-6 py-3.5">Kegiatan & Jadwal</th>
-                  <th className="px-6 py-3.5">Ruangan</th>
-                  <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {bookings.map((item) => {
-                  const badge = bookingStatusBadge[item.status] ?? bookingStatusBadge.pending
-                  const busy = updatingBookingId === item.booking_id
-                  return (
-                    <tr key={item.booking_id} className="hover:bg-slate-50/70">
-                      <td className="px-6 py-3.5 font-mono text-xs font-bold text-brand-800">
-                        {item.booking_code}
-                      </td>
-                      <td className="px-6 py-3.5">
-                        <p className="font-semibold text-slate-900">{item.borrower_name}</p>
-                        <p className="text-xs text-slate-500">
-                          {item.identity_number} · {item.unit}
-                        </p>
-                      </td>
-                      <td className="px-6 py-3.5">
-                        <p className="font-semibold text-slate-900">{item.activity_name}</p>
-                        <p className="text-xs text-slate-500">
-                          {item.start_date} s.d. {item.end_date} ({item.start_time?.slice(0, 5)}–
-                          {item.end_time?.slice(0, 5)})
-                        </p>
-                      </td>
-                      <td className="px-6 py-3.5 text-xs text-slate-700">
-                        {(item.rooms ?? []).map((r) => r.name).join(', ') || '-'}
-                      </td>
-                      <td className="px-6 py-3.5">
-                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3.5 text-right">
-                        {item.status === 'pending' ? (
-                          <div className="inline-flex gap-1.5">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleBookingDecision(item.booking_id, 'approved')}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                            >
-                              Setujui
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleBookingDecision(item.booking_id, 'rejected')}
-                              className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                            >
-                              Tolak
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">Selesai</span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </section>
+      <AdminBookingTable
+        loading={loading}
+        bookings={bookings}
+        updatingBookingId={updatingBookingId}
+        onDecision={handleBookingDecision}
+      />
     </div>
   )
 }
