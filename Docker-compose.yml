@@ -1,0 +1,50 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ruang-kampus-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /var/www/database/database.sqlite
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+    volumes:
+      - ./backend:/var/www
+      - ./backend/storage/app/public:/var/www/public/storage
+      - backend_vendor:/var/www/vendor
+    command:
+      - sh
+      - -c
+      - |
+        touch database/database.sqlite &&
+        mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache &&
+        php artisan package:discover --ansi &&
+        (grep -q '^APP_KEY=base64:' .env || php artisan key:generate --force --no-interaction) &&
+        php artisan migrate --force &&
+        (php -r "exit((new PDO('sqlite:database/database.sqlite'))->query('SELECT COUNT(*) FROM faculties')->fetchColumn() > 0 ? 0 : 1);" || php artisan db:seed --force) &&
+        cd /var/www/public &&
+        php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+    container_name: ruang-kampus-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  backend_vendor:
