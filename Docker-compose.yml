@@ -19,14 +19,20 @@ services:
       QUEUE_CONNECTION: sync
     volumes:
       - ./backend:/var/www
+      - ./backend/storage/app/public:/var/www/public/storage
       - backend_vendor:/var/www/vendor
-      - backend_storage:/var/www/storage
-    command: >
-      sh -c "touch database/database.sqlite
-      && php artisan key:generate --force --no-interaction || true
-      && php artisan storage:link || true
-      && php artisan migrate --force
-      && php artisan serve --host=0.0.0.0 --port=8000"
+    command:
+      - sh
+      - -c
+      - |
+        touch database/database.sqlite &&
+        mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache &&
+        php artisan package:discover --ansi &&
+        (grep -q '^APP_KEY=base64:' .env || php artisan key:generate --force --no-interaction) &&
+        php artisan migrate --force &&
+        (php -r "exit((new PDO('sqlite:database/database.sqlite'))->query('SELECT COUNT(*) FROM faculties')->fetchColumn() > 0 ? 0 : 1);" || php artisan db:seed --force) &&
+        cd /var/www/public &&
+        php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
 
   frontend:
     build:
@@ -42,4 +48,3 @@ services:
 
 volumes:
   backend_vendor:
-  backend_storage:

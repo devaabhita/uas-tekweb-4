@@ -1,4 +1,4 @@
-FROM php:8.2-cli
+FROM php:8.3-cli
 
 # Dependensi sistem + ekstensi PHP
 RUN apt-get update && apt-get install -y \
@@ -22,7 +22,7 @@ WORKDIR /var/www
 
 # Install dependency dulu (tanpa scripts karena source code belum lengkap)
 COPY composer.json composer.lock ./
-RUN composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev --no-scripts
+RUN composer install --no-interaction --prefer-dist --optimize-autoloader --no-scripts
 
 # Copy source code
 COPY . .
@@ -31,10 +31,11 @@ COPY . .
 RUN composer dump-autoload --optimize --no-scripts
 
 # Permission folder Laravel
-RUN mkdir -p storage bootstrap/cache \
+RUN mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
 EXPOSE 8000
 
 CMD php artisan storage:link || true \
-    && php artisan serve --host=0.0.0.0 --port=8000
+    && cd /var/www/public \
+    && php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
