@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AiChatRequest;
 use App\Models\Room;
 use App\Services\RoomAiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class AiController extends Controller
@@ -64,17 +66,9 @@ class AiController extends Controller
      * POST /api/ai/chat (publik)
      * Chatbot AI untuk mencari ruangan berdasarkan kriteria yang diketik user.
      */
-    public function chat(Request $request): JsonResponse
+    public function chat(AiChatRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'message' => 'required|string|min:2|max:1000',
-            'history' => 'nullable|array|max:10',
-            'history.*.role' => 'required_with:history|string|in:user,assistant',
-            'history.*.content' => 'required_with:history|string|max:1000',
-            'date' => 'nullable|date',
-            'start_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
-            'end_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
-        ]);
+        $validated = $request->validated();
 
         $result = $this->aiService->chat(
             $validated['message'],
@@ -85,5 +79,64 @@ class AiController extends Controller
         );
 
         return response()->json($result);
+    }
+
+    /**
+     * POST /api/ai/chat-stream (publik)
+     * Streaming Server-Sent Events (SSE) agar respons chatbot tampil secara real-time.
+     */
+    public function chatStream(AiChatRequest $request): StreamedResponse
+    {
+        $validated = $request->validated();
+
+        return response()->stream(function () use ($validated): void {
+            $emit = function (string $event, array $payload): void {
+                echo "event: {$event}\n";
+                echo 'data: ' . json_encode($payload, JSON_UNESCAPED_UNICODE) . "\n\n";
+
+                if (ob_get_level() > 0) {
+                    @ob_flush();
+                }
+                @flush();
+            };
+
+            $emit('start', ['status' => 'streaming']);
+
+            try {
+                $result = $this->aiService->streamChat(
+                    $validated['message'],
+                    $validated['history'] ?? [],
+                    $validated['date'] ?? null,
+                    $validated['start_time'] ?? null,
+                    $validated['end_time'] ?? null,
+                    function (string $text) use ($emit): void {
+                        $emit('delta', ['text' => $text]);
+                    },
+                );
+
+                if (! connection_aborted()) {
+                    $emit('meta', [
+                        'provider' => $result['provider'],
+                        'reply' => $result['reply'],
+                        'criteria' => $result['criteria'] ?? [],
+                        'recommendations' => $result['recommendations'] ?? [],
+                    ]);
+                    $emit('done', ['finished' => true]);
+                }
+            } catch (Throwable $e) {
+                Log::warning('AI SSE stream error', ['error' => $e->getMessage()]);
+
+                if (! connection_aborted()) {
+                    $emit('error', [
+                        'message' => 'Gagal memperoleh respons penuh dari layanan AI.',
+                    ]);
+                }
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=utf-8',
+            'Cache-Control' => 'no-cache, no-transform',
+            'Connection' => 'keep-alive',
+            'X-Accel-Buffering' => 'no',
+        ]);
     }
 }

@@ -1,19 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Navigate, Outlet, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import { useAuth } from '../utils/useAuth.js'
 import { useBooking } from '../utils/BookingContext.jsx'
-import { api, apiPath } from '../utils/api.js'
-import {
-  clearAuthSession,
-  getAuthHeaders,
-  isAdminRole,
-  readStoredJson,
-  saveAuthSession,
-} from '../utils/authStorage.js'
+import { isAdminRole } from '../utils/authStorage.js'
 
 export default function AdminLayout() {
   const navigate = useNavigate()
   const { clearRooms } = useBooking()
+  const { token, role, faculty, user, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -22,11 +17,6 @@ export default function AdminLayout() {
       return false
     }
   })
-
-  const [token, setToken] = useState(() => localStorage.getItem('token'))
-  const [role, setRole] = useState(() => localStorage.getItem('role') || '')
-  const [faculty, setFaculty] = useState(() => readStoredJson('faculty', null))
-  const [user, setUser] = useState(() => readStoredJson('user', null))
 
   const toggleDesktopSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -40,45 +30,6 @@ export default function AdminLayout() {
     })
   }
 
-  // Sinkronkan profil terbaru dari server bila token ada.
-  useEffect(() => {
-    if (!token) return
-    let active = true
-
-    api
-      .get(apiPath('/profile'), {
-        headers: getAuthHeaders(token),
-      })
-      .then((res) => {
-        if (!active || !res.data) return
-        const profile = res.data
-        const nextRole = profile.role ?? ''
-        const nextFaculty = profile.faculty ?? null
-
-        setUser(profile)
-        if (nextRole) setRole(nextRole)
-        setFaculty(nextFaculty)
-
-        saveAuthSession({
-          user: profile,
-          ...(nextRole ? { role: nextRole } : {}),
-          faculty: nextFaculty,
-        })
-      })
-      .catch((err) => {
-        if (!active) return
-        if (err.response?.status === 401) {
-          clearAuthSession()
-          clearRooms()
-          setToken(null)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [token, clearRooms])
-
   if (!token) {
     return <Navigate to="/login" replace />
   }
@@ -88,20 +39,9 @@ export default function AdminLayout() {
   }
 
   const handleLogout = async () => {
-    try {
-      await api.post(
-        apiPath('/logout'),
-        {},
-        { headers: getAuthHeaders(token) },
-      )
-    } catch {
-      // Tetap bersihkan sesi lokal jika server tidak merespons atau token sudah kedaluwarsa.
-    } finally {
-      clearAuthSession()
-      clearRooms()
-      setToken(null)
-      navigate('/login', { replace: true })
-    }
+    await logout()
+    clearRooms()
+    navigate('/login', { replace: true })
   }
 
   const isRektorat = role === 'rektorat'

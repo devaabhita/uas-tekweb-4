@@ -7,9 +7,29 @@ export const api = axios.create({
   baseURL: API_URL,
 })
 
+// Interceptor otomatis menyisipkan token Bearer dari localStorage untuk request terautentikasi.
+api.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem('token')
+    if (token && !config.headers?.Authorization) {
+      config.headers = config.headers ?? {}
+      config.headers.Authorization = `Bearer ${token}`
+    }
+  } catch {
+    // Abaikan jika localStorage tidak tersedia.
+  }
+
+  return config
+})
+
 export function apiPath(path) {
   const normalized = path.startsWith('/') ? path : `/${path}`
   return API_URL.replace(/\/+$/, '').endsWith('/api') ? normalized : `/api${normalized}`
+}
+
+export function apiUrl(path) {
+  const base = API_URL.replace(/\/+$/, '')
+  return `${base}${apiPath(path)}`
 }
 
 export function unwrapData(response) {

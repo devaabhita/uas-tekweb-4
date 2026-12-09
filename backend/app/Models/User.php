@@ -37,19 +37,24 @@ class User extends Authenticatable
         return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');
     }
 
+    public function hasRole(string ...$roles): bool
+    {
+        return in_array($this->role, $roles, true);
+    }
+
     public function isRektorat(): bool
     {
-        return $this->role === 'rektorat';
+        return $this->hasRole('rektorat');
     }
 
     public function isAdmin(): bool
     {
-        return in_array($this->role, ['rektorat', 'admin_fakultas'], true);
+        return $this->hasRole('rektorat', 'admin_fakultas');
     }
 
     public function isUser(): bool
     {
-        return $this->role === 'user';
+        return $this->hasRole('user');
     }
 
     public function bookings()

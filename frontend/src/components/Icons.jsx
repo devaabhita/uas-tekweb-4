@@ -98,6 +98,12 @@ export const SendIcon = (p) => (
   </Icon>
 )
 
+export const StopIcon = (p) => (
+  <Icon {...p}>
+    <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />
+  </Icon>
+)
+
 // Logo: pintu ruangan dengan jendela kecil.
 export const DoorMark = (p) => (
   <svg viewBox="0 0 32 32" aria-hidden="true" {...p}>

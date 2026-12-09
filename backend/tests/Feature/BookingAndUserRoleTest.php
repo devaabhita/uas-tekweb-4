@@ -295,4 +295,28 @@ class BookingAndUserRoleTest extends TestCase
             'end_time' => '17:20',
         ]))->assertStatus(201);
     }
+
+    public function test_api_user_endpoint_and_role_middleware_work(): void
+    {
+        $this->seedAll();
+
+        $this->getJson('/api/user')->assertStatus(401);
+
+        $adminFtk = User::where('email', 'admin.ftk@kampus.test')->firstOrFail();
+        $this->assertTrue($adminFtk->hasRole('admin_fakultas'));
+        $this->assertFalse($adminFtk->hasRole('rektorat'));
+
+        Sanctum::actingAs($adminFtk);
+
+        $this->getJson('/api/user')
+            ->assertOk()
+            ->assertJsonPath('email', 'admin.ftk@kampus.test')
+            ->assertJsonPath('role', 'admin_fakultas');
+
+        $this->postJson('/api/faculties', [
+            'name' => 'Fakultas Ditolak',
+            'code' => 'FD',
+            'building' => 'Gedung FD',
+        ])->assertStatus(403);
+    }
 }

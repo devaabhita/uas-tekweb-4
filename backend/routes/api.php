@@ -16,15 +16,23 @@ Route::apiResource('rooms', RoomController::class)->only(['index', 'show']);
 Route::get('/bookings/availability', [BookingController::class, 'availability']);
 Route::post('/ai/recommend-alternatives', [AiController::class, 'recommendAlternatives']);
 Route::post('/ai/chat', [AiController::class, 'chat'])->middleware('throttle:30,1');
+Route::post('/ai/chat-stream', [AiController::class, 'chatStream'])->middleware('throttle:30,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/profile', [AuthController::class, 'profile']);
+    Route::get('/user', [AuthController::class, 'profile']);
     Route::post('/logout', [AuthController::class, 'logout']);
-    Route::apiResource('faculties', FacultyController::class)->only(['store', 'update', 'destroy']);
+
+    Route::apiResource('faculties', FacultyController::class)
+        ->only(['store', 'update', 'destroy'])
+        ->middleware('role:rektorat');
 
     Route::get('/bookings', [BookingController::class, 'index']);
     Route::post('/bookings', [BookingController::class, 'store']);
-    Route::patch('/bookings/{booking}/status', [BookingController::class, 'updateStatus']);
+    Route::patch('/bookings/{booking}/status', [BookingController::class, 'updateStatus'])
+        ->middleware('role:rektorat,admin_fakultas');
 
-    Route::apiResource('rooms', RoomController::class)->only(['store', 'update', 'destroy']);
+    Route::apiResource('rooms', RoomController::class)
+        ->only(['store', 'update', 'destroy'])
+        ->middleware('role:rektorat,admin_fakultas');
 });

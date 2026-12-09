@@ -66,6 +66,137 @@ class RoomAiService
         ?string $requestedStartTime = null,
         ?string $requestedEndTime = null,
     ): array {
+        $context = $this->prepareChatContext(
+            $message,
+            $history,
+            $requestedDate,
+            $requestedStartTime,
+            $requestedEndTime,
+        );
+
+        if ($context['earlyResponse'] !== null) {
+            return $context['earlyResponse'];
+        }
+
+        $provider = $this->resolveProvider();
+        if ($provider) {
+            try {
+                return $this->chatWithProvider(
+                    $provider,
+                    $message,
+                    $history,
+                    $context['availableRooms'],
+                    $context['targetDate'],
+                    $context['parsed'],
+                );
+            } catch (Throwable $e) {
+                Log::warning('AI chatbot request failed, falling back to local engine', [
+                    'provider' => $provider,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $this->chatLocally($message, $context['availableRooms'], $context['targetDate'], $context['parsed']);
+    }
+
+    /**
+     * Versi streaming SSE untuk chatbot AI: mengirim potongan teks secara real-time
+     * melalui callback $onDelta, lalu mengembalikan payload metadata & rekomendasi final.
+     */
+    public function streamChat(
+        string $message,
+        array $history,
+        ?string $requestedDate,
+        ?string $requestedStartTime,
+        ?string $requestedEndTime,
+        callable $onDelta,
+    ): array {
+        $context = $this->prepareChatContext(
+            $message,
+            $history,
+            $requestedDate,
+            $requestedStartTime,
+            $requestedEndTime,
+        );
+
+        if ($context['earlyResponse'] !== null) {
+            $this->emitChunkedText($context['earlyResponse']['reply'], $onDelta);
+
+            return $context['earlyResponse'];
+        }
+
+        $provider = $this->resolveProvider();
+        $emittedDelta = false;
+
+        if ($provider) {
+            try {
+                $systemPrompt = $this->buildChatSystemPrompt($context['availableRooms'], $context['targetDate']);
+                $messages = $this->buildChatMessages($message, $history);
+
+                $rawText = $this->providerClient->streamChat(
+                    $provider,
+                    $systemPrompt,
+                    $messages,
+                    function (string $delta) use ($onDelta, &$emittedDelta): void {
+                        if ($delta === '') {
+                            return;
+                        }
+                        $emittedDelta = true;
+                        $onDelta($delta);
+                    },
+                );
+
+                $result = $this->finalizeProviderChatResponse(
+                    $provider,
+                    $rawText,
+                    $message,
+                    $context['availableRooms'],
+                    $context['targetDate'],
+                    $context['parsed'],
+                );
+
+                if ($result !== null) {
+                    if (! $emittedDelta && ! connection_aborted()) {
+                        $this->emitChunkedText($result['reply'], $onDelta);
+                    }
+
+                    return $result;
+                }
+            } catch (Throwable $e) {
+                Log::warning('AI chatbot SSE stream failed', [
+                    'provider' => $provider,
+                    'emitted_delta' => $emittedDelta,
+                    'error' => $e->getMessage(),
+                ]);
+
+                if ($emittedDelta) {
+                    throw $e;
+                }
+            }
+        }
+
+        $fallback = $this->chatLocally($message, $context['availableRooms'], $context['targetDate'], $context['parsed']);
+        $this->emitChunkedText($fallback['reply'], $onDelta);
+
+        return $fallback;
+    }
+
+    /**
+     * @return array{
+     *   earlyResponse: ?array,
+     *   availableRooms?: Collection,
+     *   targetDate?: string,
+     *   parsed?: array
+     * }
+     */
+    private function prepareChatContext(
+        string $message,
+        array $history,
+        ?string $requestedDate,
+        ?string $requestedStartTime,
+        ?string $requestedEndTime,
+    ): array {
         $availableRooms = Room::with(['faculty', 'category'])
             ->where('status', 'available')
             ->orderBy('room_id')
@@ -73,10 +204,12 @@ class RoomAiService
 
         if ($availableRooms->isEmpty()) {
             return [
-                'provider' => 'local',
-                'reply' => 'Saat ini belum ada ruangan yang berstatus tersedia di sistem.',
-                'criteria' => [],
-                'recommendations' => [],
+                'earlyResponse' => [
+                    'provider' => 'local',
+                    'reply' => 'Saat ini belum ada ruangan yang berstatus tersedia di sistem.',
+                    'criteria' => [],
+                    'recommendations' => [],
+                ],
             ];
         }
 
@@ -93,26 +226,21 @@ class RoomAiService
 
         if ($this->criteriaMatcher->isGreetingOnly($message, $parsed)) {
             return [
-                'provider' => 'local',
-                'reply' => 'Halo! Saya asisten pencari ruangan Undiksha. Ketik kriteria ruangan yang Anda butuhkan — misalnya jumlah peserta, fasilitas (AC, proyektor, Wi-Fi, komputer), fakultas, lantai, atau tanggal & jam pemakaian.',
-                'criteria' => $parsed,
-                'recommendations' => [],
+                'earlyResponse' => [
+                    'provider' => 'local',
+                    'reply' => 'Halo! Saya asisten pencari ruangan Undiksha. Ketik kriteria ruangan yang Anda butuhkan — misalnya jumlah peserta, fasilitas (AC, proyektor, Wi-Fi, komputer), fakultas, lantai, atau tanggal & jam pemakaian.',
+                    'criteria' => $parsed,
+                    'recommendations' => [],
+                ],
             ];
         }
 
-        $provider = $this->resolveProvider();
-        if ($provider) {
-            try {
-                return $this->chatWithProvider($provider, $message, $history, $availableRooms, $targetDate, $parsed);
-            } catch (Throwable $e) {
-                Log::warning('AI chatbot request failed, falling back to local engine', [
-                    'provider' => $provider,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        return $this->chatLocally($message, $availableRooms, $targetDate, $parsed);
+        return [
+            'earlyResponse' => null,
+            'availableRooms' => $availableRooms,
+            'targetDate' => $targetDate,
+            'parsed' => $parsed,
+        ];
     }
 
     /**
@@ -127,6 +255,26 @@ class RoomAiService
         array $parsedCriteria,
     ): array {
         $systemPrompt = $this->buildChatSystemPrompt($availableRooms, $targetDate);
+        $messages = $this->buildChatMessages($message, $history);
+
+        $rawText = $this->providerClient->requestChat($provider, $systemPrompt, $messages);
+        $result = $this->finalizeProviderChatResponse(
+            $provider,
+            $rawText,
+            $message,
+            $availableRooms,
+            $targetDate,
+            $parsedCriteria,
+        );
+
+        return $result ?? $this->chatLocally($message, $availableRooms, $targetDate, $parsedCriteria);
+    }
+
+    /**
+     * @return array<int, array{role: string, content: string}>
+     */
+    private function buildChatMessages(string $message, array $history): array
+    {
         $messages = [];
 
         foreach (array_slice($history, -6) as $turn) {
@@ -137,11 +285,20 @@ class RoomAiService
         }
         $messages[] = ['role' => 'user', 'content' => $message];
 
-        $rawText = $this->providerClient->requestChat($provider, $systemPrompt, $messages);
-        $decoded = $this->providerClient->decodeJsonPayload($rawText);
+        return $messages;
+    }
 
+    private function finalizeProviderChatResponse(
+        string $provider,
+        string $rawText,
+        string $message,
+        Collection $availableRooms,
+        string $targetDate,
+        array $parsedCriteria,
+    ): ?array {
+        $decoded = $this->providerClient->decodeJsonPayload($rawText);
         if (! is_array($decoded)) {
-            return $this->chatLocally($message, $availableRooms, $targetDate, $parsedCriteria);
+            return null;
         }
 
         $recommendations = $this->mapRecommendedRooms($rawText, $availableRooms, 'recommendations', 5);
@@ -157,6 +314,40 @@ class RoomAiService
             'criteria' => $parsedCriteria,
             'recommendations' => $recommendations,
         ];
+    }
+
+    private function emitChunkedText(string $text, callable $onDelta): void
+    {
+        $tokens = preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        if (! is_array($tokens) || $tokens === []) {
+            return;
+        }
+
+        $buffer = '';
+        $count = 0;
+
+        foreach ($tokens as $token) {
+            if (connection_aborted()) {
+                break;
+            }
+
+            $buffer .= $token;
+            $count++;
+
+            if ($count >= 4) {
+                $onDelta($buffer);
+                $buffer = '';
+                $count = 0;
+
+                if (! app()->runningUnitTests()) {
+                    usleep(18000);
+                }
+            }
+        }
+
+        if ($buffer !== '' && ! connection_aborted()) {
+            $onDelta($buffer);
+        }
     }
 
     private function chatLocally(

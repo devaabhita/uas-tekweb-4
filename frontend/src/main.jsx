@@ -9,10 +9,12 @@ import BookingList from './pages/frontpages/BookingList.jsx'
 import RoomDetail from './pages/frontpages/RoomDetail.jsx'
 import BookingForm from './pages/frontpages/BookingForm.jsx'
 import Login from './pages/auth/Login.jsx'
+import Logout from './pages/auth/Logout.jsx'
 import AdminLayout from './layouts/AdminLayout.jsx'
 import AdminDashboard from './pages/adminpages/AdminDashboard.jsx'
 import RoomManage from './pages/adminpages/RoomManage.jsx'
 import FacultyManage from './pages/adminpages/FacultyManage.jsx'
+import { AuthProvider } from './utils/AuthContext.jsx'
 import { BookingProvider } from './utils/BookingContext.jsx'
 
 const notFound = (
@@ -36,6 +38,7 @@ const router = createBrowserRouter([
       { path: '/rooms/:id', element: <RoomDetail /> },
       { path: '/booking', element: <BookingList /> },
       { path: '/booking/form', element: <BookingForm /> },
+      { path: '/logout', element: <Logout /> },
       { path: '*', element: notFound },
     ],
   },
@@ -54,8 +57,10 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BookingProvider>
-      <RouterProvider router={router} />
-    </BookingProvider>
+    <AuthProvider>
+      <BookingProvider>
+        <RouterProvider router={router} />
+      </BookingProvider>
+    </AuthProvider>
   </StrictMode>,
 )

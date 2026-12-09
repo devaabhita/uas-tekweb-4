@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChatIcon, SendIcon, XIcon } from './Icons.jsx'
+import { ChatIcon, SendIcon, StopIcon, XIcon } from './Icons.jsx'
 import { useBooking } from '../utils/BookingContext.jsx'
-import { api, apiPath } from '../utils/api.js'
+import { api, apiPath, apiUrl } from '../utils/api.js'
 import { CHATBOT_OPEN_EVENT } from '../utils/chatbotBridge.js'
+import { streamSsePost } from '../utils/sseClient.js'
 import {
   formatRoomAvailabilitySummary,
   getLayoutLabel,
@@ -34,6 +35,7 @@ export default function RoomChatbot() {
   const inputRef = useRef(null)
   const messagesRef = useRef(messages)
   const sendingRef = useRef(sending)
+  const abortControllerRef = useRef(null)
 
   useEffect(() => {
     messagesRef.current = messages
@@ -52,56 +54,147 @@ export default function RoomChatbot() {
     }
   }, [open])
 
-  const sendMessage = useCallback(async (rawText) => {
-    const text = rawText.trim()
-    if (!text || sendingRef.current) return
-
-    const userMsg = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      content: text,
-    }
-
-    const historyPayload = messagesRef.current
-      .filter((m) => m.id !== 'welcome')
-      .slice(-6)
-      .map((m) => ({ role: m.role, content: m.content }))
-
-    setMessages((prev) => [...prev, userMsg])
-    setInput('')
-    setSending(true)
-
-    try {
-      const { data } = await api.post(apiPath('/ai/chat'), {
-        message: text,
-        history: historyPayload,
-      })
-
-      const botMsg = {
-        id: `bot-${Date.now()}`,
-        role: 'assistant',
-        content: data?.reply || 'Berikut hasil pencarian ruangan yang sesuai.',
-        recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
-      }
-      setMessages((prev) => [...prev, botMsg])
-    } catch (err) {
-      const fallbackText =
-        err?.response?.data?.message ||
-        'Maaf, asisten AI belum dapat merespons. Pastikan server backend berjalan lalu coba lagi.'
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          content: fallbackText,
-          recommendations: [],
-          isError: true,
-        },
-      ])
-    } finally {
-      setSending(false)
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort()
     }
   }, [])
+
+  const stopStreaming = useCallback(() => {
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.isStreaming
+          ? {
+              ...msg,
+              isStreaming: false,
+              content: msg.content || 'Generasi jawaban dihentikan.',
+            }
+          : msg,
+      ),
+    )
+    setSending(false)
+  }, [])
+
+  const updateBotMessage = useCallback((botId, updater) => {
+    setMessages((prev) => prev.map((msg) => (msg.id === botId ? updater(msg) : msg)))
+  }, [])
+
+  const sendMessage = useCallback(
+    async (rawText) => {
+      const text = rawText.trim()
+      if (!text || sendingRef.current) return
+
+      const now = Date.now()
+      const userMsg = {
+        id: `user-${now}`,
+        role: 'user',
+        content: text,
+      }
+      const botId = `bot-${now + 1}`
+      const placeholderBotMsg = {
+        id: botId,
+        role: 'assistant',
+        content: '',
+        recommendations: [],
+        isStreaming: true,
+      }
+
+      const historyPayload = messagesRef.current
+        .filter((m) => m.id !== 'welcome' && !m.isError)
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }))
+
+      const controller = new AbortController()
+      abortControllerRef.current = controller
+
+      setMessages((prev) => [...prev, userMsg, placeholderBotMsg])
+      setInput('')
+      setSending(true)
+
+      try {
+        await streamSsePost(
+          apiUrl('/ai/chat-stream'),
+          { message: text, history: historyPayload },
+          {
+            signal: controller.signal,
+            onDelta: (deltaText) => {
+              if (!deltaText) return
+              updateBotMessage(botId, (msg) => ({
+                ...msg,
+                content: `${msg.content}${deltaText}`,
+              }))
+            },
+            onMeta: (meta) => {
+              updateBotMessage(botId, (msg) => ({
+                ...msg,
+                content: msg.content || meta?.reply || 'Berikut hasil pencarian ruangan yang sesuai.',
+                recommendations: Array.isArray(meta?.recommendations) ? meta.recommendations : [],
+              }))
+            },
+            onDone: () => {
+              updateBotMessage(botId, (msg) => ({
+                ...msg,
+                isStreaming: false,
+              }))
+            },
+            onError: (errMsg) => {
+              updateBotMessage(botId, (msg) => ({
+                ...msg,
+                isStreaming: false,
+                isError: true,
+                content: msg.content ? `${msg.content}\n\n(${errMsg})` : errMsg,
+              }))
+            },
+          },
+        )
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          updateBotMessage(botId, (msg) => ({
+            ...msg,
+            isStreaming: false,
+            content: msg.content || 'Generasi jawaban dihentikan.',
+          }))
+          return
+        }
+
+        // Fallback ke endpoint non-stream jika environment/proxy memblokir SSE.
+        try {
+          const { data } = await api.post(apiPath('/ai/chat'), {
+            message: text,
+            history: historyPayload,
+          })
+          updateBotMessage(botId, () => ({
+            id: botId,
+            role: 'assistant',
+            content: data?.reply || 'Berikut hasil pencarian ruangan yang sesuai.',
+            recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
+            isStreaming: false,
+          }))
+        } catch (fallbackErr) {
+          const fallbackText =
+            fallbackErr?.response?.data?.message ||
+            err?.message ||
+            'Maaf, asisten AI belum dapat merespons. Pastikan server backend berjalan lalu coba lagi.'
+          updateBotMessage(botId, () => ({
+            id: `err-${Date.now()}`,
+            role: 'assistant',
+            content: fallbackText,
+            recommendations: [],
+            isError: true,
+            isStreaming: false,
+          }))
+        }
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null
+        }
+        setSending(false)
+      }
+    },
+    [updateBotMessage],
+  )
 
   useEffect(() => {
     const handleOpenEvent = (event) => {
@@ -122,6 +215,9 @@ export default function RoomChatbot() {
   }
 
   const handleReset = () => {
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setSending(false)
     setMessages([INITIAL_BOT_MESSAGE])
     setInput('')
   }
@@ -177,7 +273,7 @@ export default function RoomChatbot() {
               >
                 <div
                   className={[
-                    'max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed',
+                    'max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line',
                     msg.role === 'user'
                       ? 'rounded-br-sm bg-brand-800 text-white'
                       : msg.isError
@@ -185,7 +281,21 @@ export default function RoomChatbot() {
                         : 'rounded-bl-sm border border-slate-200 bg-white text-slate-800 shadow-xs',
                   ].join(' ')}
                 >
-                  <p>{msg.content}</p>
+                  {msg.content ? (
+                    <p>
+                      {msg.content}
+                      {msg.isStreaming && (
+                        <span
+                          aria-hidden="true"
+                          className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-xs bg-brand-700 align-middle"
+                        />
+                      )}
+                    </p>
+                  ) : (
+                    <p className="text-xs font-medium text-slate-500">
+                      Sedang mencarikan ruangan yang cocok...
+                    </p>
+                  )}
                 </div>
 
                 {msg.recommendations?.length > 0 && (
@@ -286,14 +396,6 @@ export default function RoomChatbot() {
               </div>
             )}
 
-            {sending && (
-              <div className="flex items-start">
-                <div className="rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-500">
-                  Sedang mencarikan ruangan yang cocok...
-                </div>
-              </div>
-            )}
-
             <div ref={messagesEndRef} />
           </div>
 
@@ -307,20 +409,34 @@ export default function RoomChatbot() {
                 ref={inputRef}
                 id="chatbot-criteria-input"
                 type="text"
+                maxLength={1000}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 disabled={sending}
                 placeholder="Misal: Ruang rapat 20 orang ada AC & proyektor..."
                 className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-700/20"
               />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Kirim kriteria ke chatbot"
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-800 text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-              >
-                <SendIcon className="size-4" />
-              </button>
+              {sending ? (
+                <button
+                  type="button"
+                  onClick={stopStreaming}
+                  aria-label="Hentikan respons AI"
+                  title="Hentikan streaming"
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-bold text-white transition-colors hover:bg-rose-700"
+                >
+                  <StopIcon className="size-3.5" />
+                  <span>Stop</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label="Kirim kriteria ke chatbot"
+                  className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-800 text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                >
+                  <SendIcon className="size-4" />
+                </button>
+              )}
             </div>
           </form>
         </section>

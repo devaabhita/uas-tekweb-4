@@ -336,4 +336,59 @@ class AiRecommendationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('provider', 'local');
     }
+
+    public function test_ai_chat_stream_returns_sse_chunks_and_supports_gemini_sse(): void
+    {
+        $this->seedRooms();
+
+        config([
+            'services.ai.provider' => 'gemini',
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.model' => 'gemini-2.5-flash',
+        ]);
+
+        $availableRoom = Room::where('status', 'available')->firstOrFail();
+
+        $chunk1 = json_encode([
+            'candidates' => [
+                ['content' => ['parts' => [['text' => '{"reply":"Ruang Rapat ']]]],
+            ],
+        ]);
+        $chunk2 = json_encode([
+            'candidates' => [
+                ['content' => ['parts' => [['text' => 'tersedia untuk Anda.","recommendations":[{"room_id":' . $availableRoom->room_id . ',"reason":"Cocok."}]}']]]],
+            ],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::response(
+                "data: {$chunk1}\n\ndata: {$chunk2}\n\n",
+                200,
+                ['Content-Type' => 'text/event-stream']
+            ),
+        ]);
+
+        $response = $this->post('/api/ai/chat-stream', [
+            'message' => 'Cari ruang rapat dengan AC dan proyektor',
+        ]);
+
+        $response->assertOk();
+        $this->assertStringContainsString('text/event-stream', (string) $response->headers->get('Content-Type'));
+
+        $streamedContent = $response->streamedContent();
+        $this->assertStringContainsString('event: start', $streamedContent);
+        $this->assertStringContainsString('event: delta', $streamedContent);
+        $this->assertStringContainsString('Ruang Rapat tersedia untuk Anda.', str_replace(
+            ["\"}\n\nevent: delta\ndata: {\"text\":\"", 'event: delta'],
+            '',
+            $streamedContent
+        ) ?: $streamedContent);
+        $this->assertStringContainsString('event: meta', $streamedContent);
+        $this->assertStringContainsString('event: done', $streamedContent);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), 'streamGenerateContent?alt=sse')
+                && filled($request['system_instruction']['parts'][0]['text'] ?? null);
+        });
+    }
 }

@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import undikshaLogo from '../../assets/logos/undiksha.png'
+import { useAuth } from '../../utils/useAuth.js'
 import { useBooking } from '../../utils/BookingContext.jsx'
 import { api, apiPath } from '../../utils/api.js'
-import { isAdminRole, saveAuthSession } from '../../utils/authStorage.js'
+import { isAdminRole } from '../../utils/authStorage.js'
 import { APP_NAME } from '../../utils/constants.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
 
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { token: existingToken, role: existingRole, setSession } = useAuth()
   const { syncSessionForUser } = useBooking()
-  const existingToken = localStorage.getItem('token')
-  const existingRole = localStorage.getItem('role') || ''
 
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [name, setName] = useState('')
@@ -76,7 +76,7 @@ export default function Login() {
         return
       }
 
-      saveAuthSession({ token, role, faculty, user })
+      setSession({ token, role, faculty, user })
       syncSessionForUser(user?.id)
 
       const target = isAdminRole(role)
