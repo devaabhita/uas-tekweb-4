@@ -1,20 +1,44 @@
 name: ruang-kampus
 
 services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ruangkampus
+      MYSQL_USER: ruangkampus
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: ruang-kampus-backend
     restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
     env_file:
       - ./backend/.env
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
       APP_URL: https://ruangkampus.site
-      DB_CONNECTION: sqlite
-      DB_DATABASE: /var/www/database/database.sqlite
+      DB_CONNECTION: mysql
+      DB_HOST: database
+      DB_PORT: 3306
+      DB_DATABASE: ruangkampus
+      DB_USERNAME: ruangkampus
+      DB_PASSWORD: ${DB_PASSWORD}
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
@@ -27,12 +51,10 @@ services:
       - sh
       - -c
       - |
-        touch database/database.sqlite &&
         mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache &&
         php artisan package:discover --ansi &&
-        (grep -q '^APP_KEY=base64:' .env || php artisan key:generate --force --no-interaction) &&
         php artisan migrate --force &&
-        (php -r "exit((new PDO('sqlite:database/database.sqlite'))->query('SELECT COUNT(*) FROM faculties')->fetchColumn() > 0 ? 0 : 1);" || php artisan db:seed --force) &&
+        (php -r "exit((new PDO('mysql:host=database;dbname=ruangkampus', 'ruangkampus', getenv('DB_PASSWORD')))->query('SELECT COUNT(*) FROM faculties')->fetchColumn() > 0 ? 0 : 1);" || php artisan db:seed --force) &&
         cd /var/www/public &&
         php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
 
@@ -59,3 +81,4 @@ services:
 
 volumes:
   backend_vendor:
+  db_data:
