@@ -18,7 +18,7 @@ export default function RoomCatalogSection({
     <section
       ref={listRef}
       aria-label="Daftar ruangan"
-      className="mx-auto max-w-7xl scroll-mt-20 px-4 pb-16 pt-6 sm:px-6 lg:px-8"
+      className="mx-auto max-w-7xl scroll-mt-20 px-3 pb-16 pt-4 sm:px-6 sm:pt-6 lg:px-8"
     >
       {unavailableMatch && (
         <AiAlternativeBox key={unavailableMatch.room_id} room={unavailableMatch} />
@@ -38,7 +38,7 @@ export default function RoomCatalogSection({
         </div>
       ) : resultsCount > 0 ? (
         <>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
             {pagedResults.map((room) => (
               <RoomCard key={room.room_id} room={room} />
             ))}
