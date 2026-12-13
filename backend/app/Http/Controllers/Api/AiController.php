@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AiChatRequest;
 use App\Models\Room;
@@ -33,7 +34,7 @@ class AiController extends Controller
         $targetRoom = Room::with(['faculty', 'category'])->findOrFail($validated['room_id']);
 
         $availableRooms = Room::with(['faculty', 'category'])
-            ->where('status', 'available')
+            ->where('status', RoomStatus::Available)
             ->where('room_id', '!=', $targetRoom->room_id)
             ->orderBy('room_id')
             ->get();

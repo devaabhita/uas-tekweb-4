@@ -242,21 +242,7 @@ class AiProviderClient
                 $line = trim(substr($sseBuffer, 0, $lineEnd));
                 $sseBuffer = substr($sseBuffer, $lineEnd + 1);
 
-                if ($line === '' || ! str_starts_with($line, 'data:')) {
-                    continue;
-                }
-
-                $payload = trim(substr($line, 5));
-                if ($payload === '' || $payload === '[DONE]') {
-                    continue;
-                }
-
-                $frame = json_decode($payload, true);
-                if (! is_array($frame)) {
-                    continue;
-                }
-
-                $textPart = $extractChunk($frame);
+                $textPart = $this->extractSseLineText($line, $extractChunk);
                 if ($textPart === '') {
                     continue;
                 }
@@ -276,16 +262,40 @@ class AiProviderClient
             }
         }
 
-        // Jika upstream tidak streaming JSON berformat {"reply":...} secara inkremental,
-        // kirimkan hasil reply yang berhasil didekode saat stream selesai.
-        if (! $emittedAny && ! connection_aborted()) {
-            $decoded = $this->decodeJsonPayload($rawJsonBuffer);
-            if (is_array($decoded) && is_string($decoded['reply'] ?? null) && $decoded['reply'] !== '') {
-                $onReplyDelta($decoded['reply']);
-            }
-        }
+        $this->emitFallbackReplyIfNeeded($rawJsonBuffer, $emittedAny, $onReplyDelta);
 
         return $rawJsonBuffer;
+    }
+
+    private function extractSseLineText(string $line, callable $extractChunk): string
+    {
+        if ($line === '' || ! str_starts_with($line, 'data:')) {
+            return '';
+        }
+
+        $payload = trim(substr($line, 5));
+        if ($payload === '' || $payload === '[DONE]') {
+            return '';
+        }
+
+        $frame = json_decode($payload, true);
+
+        return is_array($frame) ? $extractChunk($frame) : '';
+    }
+
+    private function emitFallbackReplyIfNeeded(
+        string $rawJsonBuffer,
+        bool $emittedAny,
+        callable $onReplyDelta,
+    ): void {
+        if ($emittedAny || connection_aborted()) {
+            return;
+        }
+
+        $decoded = $this->decodeJsonPayload($rawJsonBuffer);
+        if (is_array($decoded) && is_string($decoded['reply'] ?? null) && $decoded['reply'] !== '') {
+            $onReplyDelta($decoded['reply']);
+        }
     }
 
     private function extractIncrementalReplyField(
@@ -294,17 +304,8 @@ class AiProviderClient
         bool &$started,
         bool &$finished,
     ): string {
-        if ($finished) {
+        if ($finished || ! $this->locateReplyFieldStart($buffer, $cursor, $started)) {
             return '';
-        }
-
-        if (! $started) {
-            if (preg_match('/"reply"\s*:\s*"/', $buffer, $matches, PREG_OFFSET_CAPTURE) !== 1) {
-                return '';
-            }
-
-            $started = true;
-            $cursor = $matches[0][1] + strlen($matches[0][0]);
         }
 
         $delta = '';
@@ -320,36 +321,11 @@ class AiProviderClient
             }
 
             if ($char === '\\') {
-                if ($cursor + 1 >= $length) {
+                $decodedEscape = $this->decodeEscapedSequence($buffer, $cursor, $length);
+                if ($decodedEscape === null) {
                     break;
                 }
-
-                $next = $buffer[$cursor + 1];
-                if ($next === 'u') {
-                    if ($cursor + 5 >= $length) {
-                        break;
-                    }
-                    $hex = substr($buffer, $cursor + 2, 4);
-                    $decodedChar = ctype_xdigit($hex)
-                        ? mb_convert_encoding(pack('H*', $hex), 'UTF-8', 'UTF-16BE')
-                        : '?';
-                    $delta .= $decodedChar;
-                    $cursor += 6;
-                    continue;
-                }
-
-                $delta .= match ($next) {
-                    '"' => '"',
-                    '\\' => '\\',
-                    '/' => '/',
-                    'n' => "\n",
-                    'r' => "\r",
-                    't' => "\t",
-                    'b' => "\x08",
-                    'f' => "\f",
-                    default => $next,
-                };
-                $cursor += 2;
+                $delta .= $decodedEscape;
                 continue;
             }
 
@@ -358,5 +334,56 @@ class AiProviderClient
         }
 
         return $delta;
+    }
+
+    private function locateReplyFieldStart(string $buffer, int &$cursor, bool &$started): bool
+    {
+        if ($started) {
+            return true;
+        }
+
+        if (preg_match('/"reply"\s*:\s*"/', $buffer, $matches, PREG_OFFSET_CAPTURE) !== 1) {
+            return false;
+        }
+
+        $started = true;
+        $cursor = $matches[0][1] + strlen($matches[0][0]);
+
+        return true;
+    }
+
+    private function decodeEscapedSequence(string $buffer, int &$cursor, int $length): ?string
+    {
+        if ($cursor + 1 >= $length) {
+            return null;
+        }
+
+        $next = $buffer[$cursor + 1];
+        if ($next === 'u') {
+            if ($cursor + 5 >= $length) {
+                return null;
+            }
+
+            $hex = substr($buffer, $cursor + 2, 4);
+            $cursor += 6;
+
+            return ctype_xdigit($hex)
+                ? mb_convert_encoding(pack('H*', $hex), 'UTF-8', 'UTF-16BE')
+                : '?';
+        }
+
+        $cursor += 2;
+
+        return match ($next) {
+            '"' => '"',
+            '\\' => '\\',
+            '/' => '/',
+            'n' => "\n",
+            'r' => "\r",
+            't' => "\t",
+            'b' => "\x08",
+            'f' => "\f",
+            default => $next,
+        };
     }
 }

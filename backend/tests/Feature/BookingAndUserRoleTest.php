@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Faculty;
 use App\Models\Room;
@@ -171,7 +172,7 @@ class BookingAndUserRoleTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'approved');
 
-        $this->assertSame('approved', Booking::findOrFail($fipBookingId)->status);
+        $this->assertSame(BookingStatus::Approved, Booking::findOrFail($fipBookingId)->status);
 
         // Rektorat melihat semua booking (2 booking)
         $rektorat = User::where('email', 'rektorat@kampus.test')->firstOrFail();

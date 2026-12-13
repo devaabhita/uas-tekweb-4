@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\BookingStatus;
+use App\Enums\RoomStatus;
 use App\Models\Booking;
 use App\Models\Room;
 use Illuminate\Support\Collection;
@@ -61,7 +63,7 @@ class RoomAvailabilityService
         ?int $ignoreBookingId = null,
     ): ?Booking {
         return Booking::with(['rooms' => fn ($q) => $q->whereIn('rooms.room_id', $roomIds)])
-            ->where('status', 'approved')
+            ->where('status', BookingStatus::Approved)
             ->when($ignoreBookingId, fn ($q) => $q->where('booking_id', '!=', $ignoreBookingId))
             ->where('start_date', '<=', $endDate)
             ->where('end_date', '>=', $startDate)
@@ -89,7 +91,7 @@ class RoomAvailabilityService
         return Booking::with([
             'rooms' => fn ($q) => $q->whereIn('rooms.room_id', $roomIds)->select('rooms.room_id', 'rooms.name'),
         ])
-            ->where('status', 'approved')
+            ->where('status', BookingStatus::Approved)
             ->where('start_date', '<=', $endDate)
             ->where('end_date', '>=', $startDate)
             ->whereHas('rooms', fn ($q) => $q->whereIn('rooms.room_id', $roomIds))
@@ -202,7 +204,7 @@ class RoomAvailabilityService
 
     public function buildRoomAvailabilitySummary(Room $room, string $date, array $bookedSlots): array
     {
-        $isActive = $room->status === 'available';
+        $isActive = $room->status === RoomStatus::Available;
 
         return [
             'date' => $date,

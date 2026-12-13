@@ -205,96 +205,33 @@ class RoomCriteriaMatcher
         $bookedSlots = $availability['booked_slots'] ?? [];
 
         if ($hasTimeWindow && $this->availabilityService->hasTimeConflict($bookedSlots, $criteria['start_time'], $criteria['end_time'])) {
-            return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
+            return $this->ineligibleRoomResult($room);
         }
+
+        $scorers = [
+            fn () => $this->scoreFaculty($room, $criteria),
+            fn () => $this->scoreCategory($room, $criteria),
+            fn () => $this->scoreFloor($room, $criteria),
+            fn () => $this->scoreLayout($room, $criteria),
+            fn () => $this->scoreCapacity($room, $criteria),
+            fn () => $this->scoreFacilities($room, $criteria),
+        ];
 
         $score = 0;
         $reasons = [];
 
-        if (! empty($criteria['faculty_codes'])) {
-            $roomFaculty = strtoupper((string) $room->faculty?->code);
-            if (! in_array($roomFaculty, $criteria['faculty_codes'], true)) {
-                return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
+        foreach ($scorers as $scorer) {
+            $result = $scorer();
+            if ($result === null) {
+                return $this->ineligibleRoomResult($room);
             }
-            $score += 300;
-            $reasons[] = "berada di {$room->faculty?->code} ({$room->faculty?->building})";
-        }
-
-        if (! empty($criteria['categories'])) {
-            $roomCat = mb_strtolower((string) $room->category?->category);
-            if (! in_array($roomCat, $criteria['categories'], true)) {
-                return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
-            }
-            $score += 260;
-            $reasons[] = "kategori {$room->category?->category}";
-        }
-
-        if ($criteria['floor'] !== null) {
-            if ((int) $room->floor !== (int) $criteria['floor']) {
-                return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
-            }
-            $score += 180;
-            $reasons[] = "berada di lantai {$room->floor}";
-        }
-
-        if ($criteria['layout_type'] !== null) {
-            if ($room->layout_type !== $criteria['layout_type']) {
-                return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
-            }
-            $score += 160;
-            $reasons[] = "tata letak {$room->layout_type}";
-        }
-
-        if ($criteria['min_capacity'] !== null) {
-            $needed = (int) $criteria['min_capacity'];
-            if ($room->capacity < $needed) {
-                return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
-            }
-            $excess = $room->capacity - $needed;
-            $score += max(80, 260 - min(180, $excess));
-            $reasons[] = "kapasitas {$room->capacity} orang (mencukupi kebutuhan {$needed} orang)";
-        }
-
-        if (! empty($criteria['facilities'])) {
-            $roomFacilities = mb_strtolower((string) $room->facilities);
-            $matchedFacilities = [];
-            foreach ($criteria['facilities'] as $fac) {
-                $synonyms = self::FACILITY_KEYWORDS[$fac] ?? [$fac];
-                foreach ($synonyms as $syn) {
-                    if (str_contains($roomFacilities, $syn)) {
-                        $matchedFacilities[] = $fac;
-                        break;
-                    }
-                }
-            }
-
-            if ($matchedFacilities === []) {
-                return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
-            }
-
-            $score += count($matchedFacilities) * 140;
-            if (count($matchedFacilities) === count($criteria['facilities'])) {
-                $score += 100;
-            }
-            $reasons[] = 'fasilitas lengkap (' . implode(', ', $matchedFacilities) . ')';
-        }
-
-        $searchable = mb_strtolower(implode(' ', array_filter([
-            $room->name,
-            $room->description,
-            $room->facilities,
-            $room->category?->category,
-            $room->faculty?->code,
-            $room->faculty?->name,
-            $room->faculty?->building,
-        ])));
-
-        $tokenHits = 0;
-        foreach ($this->extractSearchTokens($rawMessage) as $token) {
-            if (str_contains($searchable, $token)) {
-                $tokenHits++;
+            $score += $result['score'];
+            if ($result['reason'] !== null) {
+                $reasons[] = $result['reason'];
             }
         }
+
+        $tokenHits = $this->countSearchTokenHits($room, $rawMessage);
         $score += $tokenHits * 25;
 
         if ($hasTimeWindow) {
@@ -316,6 +253,170 @@ class RoomCriteriaMatcher
             'eligible' => true,
             'reason' => $reasonText,
         ];
+    }
+
+    private function ineligibleRoomResult(Room $room): array
+    {
+        return ['room' => $room, 'score' => -1, 'eligible' => false, 'reason' => ''];
+    }
+
+    /**
+     * @return array{score: int, reason: ?string}|null
+     */
+    private function scoreFaculty(Room $room, array $criteria): ?array
+    {
+        if (empty($criteria['faculty_codes'])) {
+            return ['score' => 0, 'reason' => null];
+        }
+
+        $roomFaculty = strtoupper((string) $room->faculty?->code);
+        if (! in_array($roomFaculty, $criteria['faculty_codes'], true)) {
+            return null;
+        }
+
+        return [
+            'score' => 300,
+            'reason' => "berada di {$room->faculty?->code} ({$room->faculty?->building})",
+        ];
+    }
+
+    /**
+     * @return array{score: int, reason: ?string}|null
+     */
+    private function scoreCategory(Room $room, array $criteria): ?array
+    {
+        if (empty($criteria['categories'])) {
+            return ['score' => 0, 'reason' => null];
+        }
+
+        $roomCat = mb_strtolower((string) $room->category?->category);
+        if (! in_array($roomCat, $criteria['categories'], true)) {
+            return null;
+        }
+
+        return [
+            'score' => 260,
+            'reason' => "kategori {$room->category?->category}",
+        ];
+    }
+
+    /**
+     * @return array{score: int, reason: ?string}|null
+     */
+    private function scoreFloor(Room $room, array $criteria): ?array
+    {
+        if ($criteria['floor'] === null) {
+            return ['score' => 0, 'reason' => null];
+        }
+
+        if ((int) $room->floor !== (int) $criteria['floor']) {
+            return null;
+        }
+
+        return [
+            'score' => 180,
+            'reason' => "berada di lantai {$room->floor}",
+        ];
+    }
+
+    /**
+     * @return array{score: int, reason: ?string}|null
+     */
+    private function scoreLayout(Room $room, array $criteria): ?array
+    {
+        if ($criteria['layout_type'] === null) {
+            return ['score' => 0, 'reason' => null];
+        }
+
+        if ($room->layout_type !== $criteria['layout_type']) {
+            return null;
+        }
+
+        return [
+            'score' => 160,
+            'reason' => "tata letak {$room->layout_type}",
+        ];
+    }
+
+    /**
+     * @return array{score: int, reason: ?string}|null
+     */
+    private function scoreCapacity(Room $room, array $criteria): ?array
+    {
+        if ($criteria['min_capacity'] === null) {
+            return ['score' => 0, 'reason' => null];
+        }
+
+        $needed = (int) $criteria['min_capacity'];
+        if ($room->capacity < $needed) {
+            return null;
+        }
+
+        $excess = $room->capacity - $needed;
+
+        return [
+            'score' => max(80, 260 - min(180, $excess)),
+            'reason' => "kapasitas {$room->capacity} orang (mencukupi kebutuhan {$needed} orang)",
+        ];
+    }
+
+    /**
+     * @return array{score: int, reason: ?string}|null
+     */
+    private function scoreFacilities(Room $room, array $criteria): ?array
+    {
+        if (empty($criteria['facilities'])) {
+            return ['score' => 0, 'reason' => null];
+        }
+
+        $roomFacilities = mb_strtolower((string) $room->facilities);
+        $matchedFacilities = [];
+
+        foreach ($criteria['facilities'] as $fac) {
+            $synonyms = self::FACILITY_KEYWORDS[$fac] ?? [$fac];
+            foreach ($synonyms as $syn) {
+                if (str_contains($roomFacilities, $syn)) {
+                    $matchedFacilities[] = $fac;
+                    break;
+                }
+            }
+        }
+
+        if ($matchedFacilities === []) {
+            return null;
+        }
+
+        $score = count($matchedFacilities) * 140;
+        if (count($matchedFacilities) === count($criteria['facilities'])) {
+            $score += 100;
+        }
+
+        return [
+            'score' => $score,
+            'reason' => 'fasilitas lengkap (' . implode(', ', $matchedFacilities) . ')',
+        ];
+    }
+
+    private function countSearchTokenHits(Room $room, string $rawMessage): int
+    {
+        $searchable = mb_strtolower(implode(' ', array_filter([
+            $room->name,
+            $room->description,
+            $room->facilities,
+            $room->category?->category,
+            $room->faculty?->code,
+            $room->faculty?->name,
+            $room->faculty?->building,
+        ])));
+
+        $tokenHits = 0;
+        foreach ($this->extractSearchTokens($rawMessage) as $token) {
+            if (str_contains($searchable, $token)) {
+                $tokenHits++;
+            }
+        }
+
+        return $tokenHits;
     }
 
     private function resolveFromHistory(

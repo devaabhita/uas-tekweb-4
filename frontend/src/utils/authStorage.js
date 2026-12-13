@@ -1,4 +1,7 @@
-export const isAdminRole = (role) => role === 'rektorat' || role === 'admin_fakultas'
+import { USER_ROLES } from './constants.js'
+
+export const isAdminRole = (role) =>
+  role === USER_ROLES.REKTORAT || role === USER_ROLES.ADMIN_FAKULTAS
 
 export function readStoredJson(key, fallback = null) {
   try {

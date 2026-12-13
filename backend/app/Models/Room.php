@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RoomStatus;
 use Illuminate\Database\Eloquent\Model;
 
 class Room extends Model
@@ -27,6 +28,7 @@ class Room extends Model
         return [
             'capacity' => 'integer',
             'floor' => 'integer',
+            'status' => RoomStatus::class,
         ];
     }
 

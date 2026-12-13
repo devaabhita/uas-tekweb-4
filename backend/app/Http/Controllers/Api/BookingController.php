@@ -2,22 +2,24 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\CreateBooking;
+use App\Enums\BookingStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreBookingRequest;
 use App\Http\Resources\BookingResource;
 use App\Models\Booking;
-use App\Models\Room;
 use App\Models\User;
 use App\Services\RoomAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
 {
     public function __construct(
         private readonly RoomAvailabilityService $availabilityService,
+        private readonly CreateBooking $createBooking,
     ) {}
 
     public function availability(Request $request): JsonResponse
@@ -76,89 +78,9 @@ class BookingController extends Controller
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreBookingRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'room_ids' => 'required|array|min:1',
-            'room_ids.*' => 'required|integer|distinct|exists:rooms,room_id',
-            'borrower_name' => 'required|string|min:3|max:150',
-            'identity_number' => 'required|string|min:5|max:50',
-            'email' => 'required|email|max:150',
-            'phone' => 'required|string|min:9|max:30',
-            'unit' => 'required|string|min:2|max:150',
-            'activity_name' => 'required|string|min:5|max:200',
-            'start_date' => 'required|date',
-            'end_date' => 'required|date|after_or_equal:start_date',
-            'start_time' => ['required', Rule::in(RoomAvailabilityService::sessionStartTimes())],
-            'end_time' => ['required', Rule::in(RoomAvailabilityService::sessionEndTimes())],
-            'participants' => 'required|integer|min:1',
-            'notes' => 'nullable|string|max:1000',
-        ], [
-            'start_time.in' => 'Jam mulai harus sesuai jadwal sesi kuliah A–P (07:30–22:30 WITA).',
-            'end_time.in' => 'Jam selesai harus sesuai jadwal sesi kuliah A–P (08:20–23:20 WITA).',
-        ]);
-
-        if ($validated['end_time'] <= $validated['start_time']) {
-            return response()->json([
-                'message' => 'Jam selesai harus lebih akhir daripada jam mulai.',
-            ], 422);
-        }
-
-        $roomIds = array_map('intval', $validated['room_ids']);
-        $rooms = Room::whereIn('room_id', $roomIds)->get();
-        $unavailable = $rooms->first(fn (Room $room) => $room->status !== 'available');
-        if ($unavailable) {
-            return response()->json([
-                'message' => "Ruangan {$unavailable->name} sedang tidak tersedia untuk dibooking.",
-            ], 422);
-        }
-
-        $startTime = $this->availabilityService->normalizeTime($validated['start_time']);
-        $endTime = $this->availabilityService->normalizeTime($validated['end_time']);
-
-        $result = DB::transaction(function () use ($request, $validated, $roomIds, $startTime, $endTime) {
-            $conflict = $this->availabilityService->findConflictingBooking(
-                $roomIds,
-                $validated['start_date'],
-                $validated['end_date'],
-                $startTime,
-                $endTime,
-            );
-
-            if ($conflict) {
-                return ['conflict' => $conflict];
-            }
-
-            $booking = Booking::create([
-                'user_id' => $request->user()->id,
-                'booking_code' => $this->generateUniqueBookingCode(),
-                'borrower_name' => $validated['borrower_name'],
-                'identity_number' => $validated['identity_number'],
-                'email' => $validated['email'],
-                'phone' => $validated['phone'],
-                'unit' => $validated['unit'],
-                'activity_name' => $validated['activity_name'],
-                'start_date' => $validated['start_date'],
-                'end_date' => $validated['end_date'],
-                'start_time' => $startTime,
-                'end_time' => $endTime,
-                'participants' => $validated['participants'],
-                'notes' => $validated['notes'] ?? null,
-                'status' => 'pending',
-            ]);
-
-            $booking->rooms()->attach($roomIds);
-
-            return ['booking' => $booking];
-        });
-
-        if (isset($result['conflict'])) {
-            return response()->json([
-                'message' => $this->availabilityService->formatConflictMessage($result['conflict']),
-            ], 422);
-        }
-
-        $booking = $result['booking']->load(['user:id,name,email,role', 'rooms.faculty', 'rooms.category']);
+        $booking = $this->createBooking->execute($request->user(), $request->validated());
 
         return response()->json([
             'message' => 'Pengajuan peminjaman berhasil dikirim',
@@ -171,12 +93,12 @@ class BookingController extends Controller
         $this->authorizeBookingDecision($request->user(), $booking);
 
         $validated = $request->validate([
-            'status' => 'required|in:approved,rejected',
+            'status' => ['required', Rule::in([BookingStatus::Approved->value, BookingStatus::Rejected->value])],
             'admin_note' => 'nullable|string|max:500',
         ]);
 
-        if ($validated['status'] === 'approved') {
-            $conflict = DB::transaction(function () use ($booking, $validated) {
+        $conflict = DB::transaction(function () use ($booking, $validated) {
+            if ($validated['status'] === BookingStatus::Approved->value) {
                 $roomIds = $booking->rooms()->pluck('rooms.room_id')->all();
                 $conflict = $this->availabilityService->findConflictingBooking(
                     $roomIds,
@@ -190,25 +112,20 @@ class BookingController extends Controller
                 if ($conflict) {
                     return $conflict;
                 }
-
-                $booking->update([
-                    'status' => $validated['status'],
-                    'admin_note' => $validated['admin_note'] ?? null,
-                ]);
-
-                return null;
-            });
-
-            if ($conflict) {
-                return response()->json([
-                    'message' => $this->availabilityService->formatConflictMessage($conflict),
-                ], 422);
             }
-        } else {
+
             $booking->update([
                 'status' => $validated['status'],
                 'admin_note' => $validated['admin_note'] ?? null,
             ]);
+
+            return null;
+        });
+
+        if ($conflict) {
+            return response()->json([
+                'message' => $this->availabilityService->formatConflictMessage($conflict),
+            ], 422);
         }
 
         $booking->load(['user:id,name,email,role', 'rooms.faculty', 'rooms.category']);
@@ -217,15 +134,6 @@ class BookingController extends Controller
             'message' => 'Status pengajuan berhasil diperbarui',
             'data' => new BookingResource($booking),
         ]);
-    }
-
-    private function generateUniqueBookingCode(): string
-    {
-        do {
-            $code = 'BK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (Booking::where('booking_code', $code)->exists());
-
-        return $code;
     }
 
     private function authorizeBookingDecision(User $user, Booking $booking): void

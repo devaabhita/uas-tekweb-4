@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BookingStatus;
 use Illuminate\Database\Eloquent\Model;
 
 class Booking extends Model
@@ -31,6 +32,7 @@ class Booking extends Model
     {
         return [
             'participants' => 'integer',
+            'status' => BookingStatus::class,
         ];
     }
 
