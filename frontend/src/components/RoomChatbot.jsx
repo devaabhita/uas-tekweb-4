@@ -446,9 +446,9 @@ export default function RoomChatbot() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="inline-flex items-center gap-2.5 rounded-full bg-brand-800 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-brand-900/25 transition-transform hover:scale-[1.02] hover:bg-brand-900"
+        className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-3.5 py-2.5 text-xs font-bold text-white shadow-lg shadow-brand-900/25 transition-transform hover:scale-[1.02] hover:bg-brand-900 sm:gap-2.5 sm:px-4 sm:py-3 sm:text-sm"
       >
-        <ChatIcon className="size-5 text-gold" />
+        <ChatIcon className="size-4 text-gold sm:size-5" />
         <span>{open ? 'Tutup Asisten AI' : 'Tanya AI Cari Ruangan'}</span>
       </button>
     </div>
