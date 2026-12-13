@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\RoomStatus;
 use App\Http\Resources\RoomResource;
 use App\Models\Room;
 use Illuminate\Http\Client\RequestException;
@@ -198,7 +199,7 @@ class RoomAiService
         ?string $requestedEndTime,
     ): array {
         $availableRooms = Room::with(['faculty', 'category'])
-            ->where('status', 'available')
+            ->where('status', RoomStatus::Available)
             ->orderBy('room_id')
             ->get();
 

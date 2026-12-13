@@ -1,7 +1,9 @@
+import { BOOKING_STATUS } from '../../utils/constants.js'
+
 const bookingStatusBadge = {
-  pending: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-800' },
-  approved: { label: 'Disetujui', cls: 'bg-emerald-50 text-emerald-700' },
-  rejected: { label: 'Ditolak', cls: 'bg-rose-50 text-rose-700' },
+  [BOOKING_STATUS.PENDING]: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-800' },
+  [BOOKING_STATUS.APPROVED]: { label: 'Disetujui', cls: 'bg-emerald-50 text-emerald-700' },
+  [BOOKING_STATUS.REJECTED]: { label: 'Ditolak', cls: 'bg-rose-50 text-rose-700' },
 }
 
 export default function AdminBookingTable({
@@ -71,12 +73,12 @@ export default function AdminBookingTable({
                       </span>
                     </td>
                     <td className="px-6 py-3.5 text-right">
-                      {item.status === 'pending' ? (
+                      {item.status === BOOKING_STATUS.PENDING ? (
                         <div className="inline-flex gap-1.5">
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => onDecision(item.booking_id, 'approved')}
+                            onClick={() => onDecision(item.booking_id, BOOKING_STATUS.APPROVED)}
                             className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                           >
                             Setujui
@@ -84,7 +86,7 @@ export default function AdminBookingTable({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => onDecision(item.booking_id, 'rejected')}
+                            onClick={() => onDecision(item.booking_id, BOOKING_STATUS.REJECTED)}
                             className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                           >
                             Tolak

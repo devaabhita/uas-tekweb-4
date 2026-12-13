@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -29,6 +30,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => UserRole::class,
         ];
     }
 
@@ -37,24 +39,30 @@ class User extends Authenticatable
         return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');
     }
 
-    public function hasRole(string ...$roles): bool
+    public function hasRole(UserRole|string ...$roles): bool
     {
-        return in_array($this->role, $roles, true);
+        $currentRole = $this->role instanceof UserRole ? $this->role->value : $this->role;
+        $allowedRoles = array_map(
+            fn (UserRole|string $role) => $role instanceof UserRole ? $role->value : $role,
+            $roles,
+        );
+
+        return in_array($currentRole, $allowedRoles, true);
     }
 
     public function isRektorat(): bool
     {
-        return $this->hasRole('rektorat');
+        return $this->hasRole(UserRole::Rektorat);
     }
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('rektorat', 'admin_fakultas');
+        return $this->hasRole(UserRole::Rektorat, UserRole::AdminFakultas);
     }
 
     public function isUser(): bool
     {
-        return $this->hasRole('user');
+        return $this->hasRole(UserRole::User);
     }
 
     public function bookings()

@@ -1,48 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useMemo, useState } from 'react'
 import { PlusIcon, SearchIcon } from '../../components/Icons.jsx'
 import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal.jsx'
 import FeedbackBanner from '../../components/admin/FeedbackBanner.jsx'
 import RoomFormModal from '../../components/admin/RoomFormModal.jsx'
 import RoomTable from '../../components/admin/RoomTable.jsx'
-import { api, apiPath, resolveRoomImg, unwrapData } from '../../utils/api.js'
-import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
+import { useDeleteConfirm } from '../../hooks/useDeleteConfirm.js'
+import { useRoomCatalog } from '../../hooks/useRoomCatalog.js'
+import { useRoomForm } from '../../hooks/useRoomForm.js'
+import { api, apiPath } from '../../utils/api.js'
+import { getAuthHeaders } from '../../utils/authStorage.js'
+import { USER_ROLES } from '../../utils/constants.js'
+import { useAuth } from '../../utils/useAuth.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
 
-const emptyForm = (defaultFacultyId = '') => ({
-  name: '',
-  faculty_id: defaultFacultyId ? String(defaultFacultyId) : '',
-  category_id: '',
-  capacity: '30',
-  floor: '1',
-  layout_type: 'klasikal',
-  status: 'available',
-  facilities: '',
-  description: '',
-  imgFile: null,
-})
-
-const loadRoomCatalogData = async () => {
-  const [roomsRes, facultiesRes, categoriesRes] = await Promise.all([
-    api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-    api.get(apiPath('/faculties')),
-    api.get(apiPath('/categories')),
-  ])
-  return {
-    rooms: unwrapData(roomsRes),
-    faculties: unwrapData(facultiesRes),
-    categories: unwrapData(categoriesRes),
-  }
-}
-
 export default function RoomManage() {
-  const outlet = useOutletContext() || {}
-  const session = readAuthSession()
-  const token = outlet.token || session.token || ''
-  const role = outlet.role || session.role || ''
-  const faculty = outlet.faculty ?? session.faculty
-
-  const isRektorat = role === 'rektorat'
+  const { token, role, faculty } = useAuth()
+  const isRektorat = role === USER_ROLES.REKTORAT
   const myFacultyId = faculty?.faculty_id ?? faculty?.id ?? ''
 
   usePageSeo({
@@ -51,69 +24,40 @@ export default function RoomManage() {
     noIndex: true,
   })
 
-  const [rooms, setRooms] = useState([])
-  const [faculties, setFaculties] = useState([])
-  const [categories, setCategories] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { rooms, faculties, categories, loading, error: catalogError, refetch } = useRoomCatalog()
   const [feedback, setFeedback] = useState(null)
-
   const [search, setSearch] = useState('')
   const [filterFaculty, setFilterFaculty] = useState('all')
   const [filterCategory, setFilterCategory] = useState('all')
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingRoom, setEditingRoom] = useState(null)
-  const [form, setForm] = useState(() => emptyForm(isRektorat ? '' : myFacultyId))
-  const [previewUrl, setPreviewUrl] = useState(null)
-  const [formError, setFormError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const {
+    modalOpen,
+    setModalOpen,
+    editingRoom,
+    form,
+    setForm,
+    previewUrl,
+    formError,
+    saving,
+    openCreateModal,
+    openEditModal,
+    handleFileChange,
+    handleSubmit,
+  } = useRoomForm({
+    token,
+    isRektorat,
+    myFacultyId,
+    faculties,
+    categories,
+    onSuccess: async (message) => {
+      setFeedback({ type: 'success', text: message })
+      await refetch()
+    },
+  })
 
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [deleting, setDeleting] = useState(false)
+  const { deleteTarget, setDeleteTarget, deleting, confirmDelete } = useDeleteConfirm()
 
-  const fetchAll = useCallback(async () => {
-    try {
-      const data = await loadRoomCatalogData()
-      setRooms(data.rooms)
-      setFaculties(data.faculties)
-      setCategories(data.categories)
-    } catch {
-      setFeedback({ type: 'error', text: 'Gagal memuat data ruangan dari server.' })
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    loadRoomCatalogData()
-      .then((data) => {
-        if (!active) return
-        setRooms(data.rooms)
-        setFaculties(data.faculties)
-        setCategories(data.categories)
-      })
-      .catch(() => {
-        if (!active) return
-        setFeedback({ type: 'error', text: 'Gagal memuat data ruangan dari server.' })
-      })
-      .finally(() => {
-        if (!active) return
-        setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  // Bersihkan object URL preview gambar saat berubah / unmount.
-  useEffect(() => {
-    return () => {
-      if (previewUrl && previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(previewUrl)
-      }
-    }
-  }, [previewUrl])
+  const activeFeedback = feedback ?? (catalogError ? { type: 'error', text: catalogError } : null)
 
   const visibleRooms = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -132,146 +76,22 @@ export default function RoomManage() {
     })
   }, [rooms, search, filterFaculty, filterCategory, isRektorat, myFacultyId])
 
-  const openCreateModal = () => {
-    setEditingRoom(null)
-    const defaultCat = categories[0]?.category_id ?? categories[0]?.id ?? ''
-    setForm({
-      ...emptyForm(isRektorat ? (faculties[0]?.faculty_id ?? faculties[0]?.id ?? '') : myFacultyId),
-      category_id: defaultCat ? String(defaultCat) : '',
-    })
-    setPreviewUrl(null)
-    setFormError('')
-    setModalOpen(true)
-  }
-
-  const openEditModal = (room) => {
-    setEditingRoom(room)
-    const facId = room.faculty_id ?? room.faculty?.faculty_id ?? room.faculty?.id ?? myFacultyId
-    const catId = room.category_id ?? room.category?.category_id ?? room.category?.id ?? ''
-    const facList = Array.isArray(room.facilities)
-      ? room.facilities.join(', ')
-      : (room.facilities ?? '')
-
-    setForm({
-      name: room.name ?? '',
-      faculty_id: isRektorat ? String(facId) : String(myFacultyId || facId),
-      category_id: String(catId),
-      capacity: String(room.capacity ?? 30),
-      floor: String(room.floor ?? 1),
-      layout_type: room.layout_type || 'klasikal',
-      status: room.status === 'unavailable' || room.status === 'tidak_tersedia' ? 'unavailable' : 'available',
-      facilities: facList,
-      description: room.description ?? '',
-      imgFile: null,
-    })
-    setPreviewUrl(resolveRoomImg(room))
-    setFormError('')
-    setModalOpen(true)
-  }
-
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0] || null
-    setForm((prev) => ({ ...prev, imgFile: file }))
-    if (file) {
-      setPreviewUrl(URL.createObjectURL(file))
-    } else {
-      setPreviewUrl(editingRoom ? resolveRoomImg(editingRoom) : null)
-    }
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setFormError('')
-
-    if (!form.name.trim()) {
-      setFormError('Nama ruangan wajib diisi.')
-      return
-    }
-    if (isRektorat && !form.faculty_id) {
-      setFormError('Fakultas wajib dipilih.')
-      return
-    }
-    if (!form.category_id) {
-      setFormError('Kategori ruangan wajib dipilih.')
-      return
-    }
-    if (!Number(form.capacity) || Number(form.capacity) < 1) {
-      setFormError('Kapasitas minimal 1 orang.')
-      return
-    }
-    if (!Number(form.floor) || Number(form.floor) < 1) {
-      setFormError('Lantai minimal 1.')
-      return
-    }
-
-    const resolvedFacultyId = isRektorat ? form.faculty_id : String(myFacultyId || form.faculty_id || '')
-    const payload = new FormData()
-    payload.append('name', form.name.trim())
-    if (resolvedFacultyId) {
-      payload.append('faculty_id', resolvedFacultyId)
-    }
-    payload.append('category_id', form.category_id)
-    payload.append('capacity', String(Number(form.capacity)))
-    payload.append('floor', String(Number(form.floor)))
-    payload.append('layout_type', form.layout_type)
-    payload.append('status', form.status)
-    payload.append('facilities', form.facilities.trim())
-    payload.append('description', form.description.trim())
-    if (form.imgFile) {
-      payload.append('img', form.imgFile)
-    }
-
-    setSaving(true)
-    try {
-      const headers = getAuthHeaders(token)
-
-      if (editingRoom) {
-        const roomId = editingRoom.room_id ?? editingRoom.id
-        payload.append('_method', 'PUT')
-        await api.post(apiPath(`/rooms/${roomId}`), payload, { headers })
-        setFeedback({ type: 'success', text: `Ruangan "${form.name.trim()}" berhasil diperbarui.` })
-      } else {
-        await api.post(apiPath('/rooms'), payload, { headers })
-        setFeedback({ type: 'success', text: `Ruangan "${form.name.trim()}" berhasil ditambahkan.` })
+  const handleDelete = () =>
+    confirmDelete(async (target) => {
+      const roomId = target.room_id ?? target.id
+      try {
+        await api.delete(apiPath(`/rooms/${roomId}`), {
+          headers: getAuthHeaders(token),
+        })
+        setFeedback({ type: 'success', text: `Ruangan "${target.name}" berhasil dihapus.` })
+        await refetch()
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          text: err.response?.data?.message || 'Gagal menghapus ruangan.',
+        })
       }
-
-      setModalOpen(false)
-      await fetchAll()
-    } catch (err) {
-      const firstValidation = err.response?.data?.errors
-        ? Object.values(err.response.data.errors).flat()[0]
-        : null
-      setFormError(
-        firstValidation ||
-          err.response?.data?.message ||
-          'Gagal menyimpan data ruangan. Pastikan endpoint CRUD ruangan di backend tersedia.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return
-    const roomId = deleteTarget.room_id ?? deleteTarget.id
-    setDeleting(true)
-    try {
-      await api.delete(apiPath(`/rooms/${roomId}`), {
-        headers: getAuthHeaders(token),
-      })
-      setFeedback({ type: 'success', text: `Ruangan "${deleteTarget.name}" berhasil dihapus.` })
-      setDeleteTarget(null)
-      await fetchAll()
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err.response?.data?.message || 'Gagal menghapus ruangan.',
-      })
-      setDeleteTarget(null)
-    } finally {
-      setDeleting(false)
-    }
-  }
+    })
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -297,7 +117,7 @@ export default function RoomManage() {
         </button>
       </div>
 
-      <FeedbackBanner feedback={feedback} onClose={() => setFeedback(null)} />
+      <FeedbackBanner feedback={activeFeedback} onClose={() => setFeedback(null)} />
 
       {/* Filter Bar */}
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">

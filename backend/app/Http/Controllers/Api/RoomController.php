@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\RoomResource;
 use App\Models\Room;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class RoomController extends Controller
 {
@@ -95,7 +97,7 @@ class RoomController extends Controller
 
         $validated['slug'] = $this->generateUniqueSlug($validated['name']);
         $validated['layout_type'] ??= 'klasikal';
-        $validated['status'] ??= 'available';
+        $validated['status'] ??= RoomStatus::Available->value;
 
         if ($request->hasFile('img')) {
             // Tersimpan di storage/app/public/rooms/
@@ -194,7 +196,7 @@ class RoomController extends Controller
             'floor' => "{$required}|integer",
             'layout_type' => 'nullable|string|max:50',
             'facilities' => 'nullable|string',
-            'status' => 'nullable|in:available,unavailable',
+            'status' => ['nullable', Rule::enum(RoomStatus::class)],
             'img' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
     }

@@ -1,33 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { PlusIcon, SearchIcon, TrashIcon } from '../../components/Icons.jsx'
 import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal.jsx'
 import FacultyFormModal from '../../components/admin/FacultyFormModal.jsx'
 import FeedbackBanner from '../../components/admin/FeedbackBanner.jsx'
-import { api, apiPath, unwrapData } from '../../utils/api.js'
-import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
-import { defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
+import { useDeleteConfirm } from '../../hooks/useDeleteConfirm.js'
+import { useFacultyForm } from '../../hooks/useFacultyForm.js'
+import { useRoomCatalog } from '../../hooks/useRoomCatalog.js'
+import { api, apiPath } from '../../utils/api.js'
+import { getAuthHeaders } from '../../utils/authStorage.js'
+import { USER_ROLES, defaultFacultyTheme, facultyLogos, facultyTheme } from '../../utils/constants.js'
+import { useAuth } from '../../utils/useAuth.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
 
-const emptyForm = { name: '', code: '', building: '' }
-
-const loadFacultyData = async () => {
-  const [facRes, roomRes] = await Promise.all([
-    api.get(apiPath('/faculties')),
-    api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-  ])
-  return {
-    faculties: unwrapData(facRes),
-    rooms: unwrapData(roomRes),
-  }
-}
-
 export default function FacultyManage() {
-  const outlet = useOutletContext() || {}
-  const session = readAuthSession()
-  const token = outlet.token || session.token || ''
-  const role = outlet.role || session.role || ''
-  const isRektorat = role === 'rektorat'
+  const { token, role } = useAuth()
+  const isRektorat = role === USER_ROLES.REKTORAT
 
   usePageSeo({
     title: 'Kelola Fakultas',
@@ -35,54 +23,34 @@ export default function FacultyManage() {
     noIndex: true,
   })
 
-  const [faculties, setFaculties] = useState([])
-  const [rooms, setRooms] = useState([])
-  const [loading, setLoading] = useState(isRektorat)
+  const { faculties, rooms, loading, error: catalogError, refetch } = useRoomCatalog({
+    enabled: isRektorat,
+  })
   const [search, setSearch] = useState('')
   const [feedback, setFeedback] = useState(null)
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingFaculty, setEditingFaculty] = useState(null)
-  const [form, setForm] = useState(emptyForm)
-  const [formError, setFormError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const {
+    modalOpen,
+    setModalOpen,
+    editingFaculty,
+    form,
+    setForm,
+    formError,
+    saving,
+    openCreateModal,
+    openEditModal,
+    handleSubmit,
+  } = useFacultyForm({
+    token,
+    onSuccess: async (message) => {
+      setFeedback({ type: 'success', text: message })
+      await refetch()
+    },
+  })
 
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [deleting, setDeleting] = useState(false)
+  const { deleteTarget, setDeleteTarget, deleting, confirmDelete } = useDeleteConfirm()
 
-  const fetchData = useCallback(async () => {
-    try {
-      const data = await loadFacultyData()
-      setFaculties(data.faculties)
-      setRooms(data.rooms)
-    } catch {
-      setFeedback({ type: 'error', text: 'Gagal memuat data fakultas dari server.' })
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!isRektorat) return
-    let active = true
-    loadFacultyData()
-      .then((data) => {
-        if (!active) return
-        setFaculties(data.faculties)
-        setRooms(data.rooms)
-      })
-      .catch(() => {
-        if (!active) return
-        setFeedback({ type: 'error', text: 'Gagal memuat data fakultas dari server.' })
-      })
-      .finally(() => {
-        if (!active) return
-        setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [isRektorat])
+  const activeFeedback = feedback ?? (catalogError ? { type: 'error', text: catalogError } : null)
 
   const roomCountByFaculty = useMemo(() => {
     const counts = {}
@@ -130,84 +98,22 @@ export default function FacultyManage() {
     )
   }
 
-  const openCreateModal = () => {
-    setEditingFaculty(null)
-    setForm(emptyForm)
-    setFormError('')
-    setModalOpen(true)
-  }
-
-  const openEditModal = (fac) => {
-    setEditingFaculty(fac)
-    setForm({
-      name: fac.name ?? '',
-      code: fac.code ?? '',
-      building: fac.building ?? '',
-    })
-    setFormError('')
-    setModalOpen(true)
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setFormError('')
-
-    const payload = {
-      name: form.name.trim(),
-      code: form.code.trim().toUpperCase(),
-      building: form.building.trim(),
-    }
-
-    if (!payload.name || !payload.code || !payload.building) {
-      setFormError('Nama fakultas, kode singkatan, dan nama gedung wajib diisi.')
-      return
-    }
-
-    setSaving(true)
-    try {
-      const headers = getAuthHeaders(token)
-      if (editingFaculty) {
-        const fid = editingFaculty.faculty_id ?? editingFaculty.id
-        await api.put(apiPath(`/faculties/${fid}`), payload, { headers })
-        setFeedback({ type: 'success', text: `Data ${payload.code} (${payload.name}) berhasil diperbarui.` })
-      } else {
-        await api.post(apiPath('/faculties'), payload, { headers })
-        setFeedback({ type: 'success', text: `Fakultas ${payload.code} berhasil ditambahkan.` })
+  const handleDelete = () =>
+    confirmDelete(async (target) => {
+      const fid = target.faculty_id ?? target.id
+      try {
+        await api.delete(apiPath(`/faculties/${fid}`), {
+          headers: getAuthHeaders(token),
+        })
+        setFeedback({ type: 'success', text: `Fakultas "${target.name}" berhasil dihapus.` })
+        await refetch()
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          text: err.response?.data?.message || 'Fakultas tidak dapat dihapus.',
+        })
       }
-
-      setModalOpen(false)
-      await fetchData()
-    } catch (err) {
-      const firstValidation = err.response?.data?.errors
-        ? Object.values(err.response.data.errors).flat()[0]
-        : null
-      setFormError(firstValidation || err.response?.data?.message || 'Gagal menyimpan data fakultas.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return
-    const fid = deleteTarget.faculty_id ?? deleteTarget.id
-    setDeleting(true)
-    try {
-      await api.delete(apiPath(`/faculties/${fid}`), {
-        headers: getAuthHeaders(token),
-      })
-      setFeedback({ type: 'success', text: `Fakultas "${deleteTarget.name}" berhasil dihapus.` })
-      setDeleteTarget(null)
-      await fetchData()
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err.response?.data?.message || 'Fakultas tidak dapat dihapus.',
-      })
-      setDeleteTarget(null)
-    } finally {
-      setDeleting(false)
-    }
-  }
+    })
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -232,7 +138,7 @@ export default function FacultyManage() {
         </button>
       </div>
 
-      <FeedbackBanner feedback={feedback} onClose={() => setFeedback(null)} />
+      <FeedbackBanner feedback={activeFeedback} onClose={() => setFeedback(null)} />
 
       {/* Search */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4">

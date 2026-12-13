@@ -1,6 +1,12 @@
 import { Link, NavLink } from 'react-router-dom'
 import undikshaLogo from '../assets/logos/undiksha.png'
-import { APP_NAME, defaultFacultyTheme, facultyLogos, facultyTheme } from '../utils/constants.js'
+import {
+  APP_NAME,
+  USER_ROLES,
+  defaultFacultyTheme,
+  facultyLogos,
+  facultyTheme,
+} from '../utils/constants.js'
 import { ArrowLeftIcon, BuildingIcon, ClipboardIcon, XIcon } from './Icons.jsx'
 
 export default function Sidebar({
@@ -13,7 +19,7 @@ export default function Sidebar({
   onToggleCollapse,
   onLogout,
 }) {
-  const isRektorat = role === 'rektorat'
+  const isRektorat = role === USER_ROLES.REKTORAT
   const theme = faculty?.code ? (facultyTheme[faculty.code] ?? defaultFacultyTheme) : defaultFacultyTheme
   const logoSrc = faculty?.code ? facultyLogos[faculty.code] : undikshaLogo
 

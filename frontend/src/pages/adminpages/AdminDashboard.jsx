@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { SearchIcon } from '../../components/Icons.jsx'
 import AdminBookingTable from '../../components/admin/AdminBookingTable.jsx'
 import AdminFacultySummaryTable from '../../components/admin/AdminFacultySummaryTable.jsx'
+import { useRoomCatalog } from '../../hooks/useRoomCatalog.js'
 import { api, apiPath, unwrapData } from '../../utils/api.js'
-import { getAuthHeaders, readAuthSession } from '../../utils/authStorage.js'
+import { getAuthHeaders } from '../../utils/authStorage.js'
+import { ROOM_STATUS, USER_ROLES } from '../../utils/constants.js'
 import { getLayoutLabel, isRoomAvailable } from '../../utils/roomHelpers.js'
+import { useAuth } from '../../utils/useAuth.js'
 import { usePageSeo } from '../../utils/usePageSeo.js'
 
 export default function AdminDashboard() {
-  const outlet = useOutletContext() || {}
-  const session = readAuthSession()
-  const token = outlet.token || session.token || ''
-  const role = outlet.role || session.role || ''
-  const faculty = outlet.faculty ?? session.faculty
-
-  const isRektorat = role === 'rektorat'
+  const { token, role, faculty } = useAuth()
+  const isRektorat = role === USER_ROLES.REKTORAT
 
   usePageSeo({
     title: isRektorat ? 'Dashboard Admin Rektorat' : `Dashboard Admin ${faculty?.code || 'Fakultas'}`,
@@ -23,42 +21,45 @@ export default function AdminDashboard() {
     noIndex: true,
   })
 
-  const [rooms, setRooms] = useState([])
-  const [faculties, setFaculties] = useState([])
-  const [categories, setCategories] = useState([])
+  const {
+    rooms,
+    faculties,
+    categories,
+    loading: catalogLoading,
+    error: catalogError,
+  } = useRoomCatalog()
+
   const [bookings, setBookings] = useState([])
   const [updatingBookingId, setUpdatingBookingId] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [bookingsLoading, setBookingsLoading] = useState(Boolean(token))
+  const [bookingsError, setBookingsError] = useState('')
 
   const [roomSearch, setRoomSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
 
+  const loading = catalogLoading || (Boolean(token) && bookingsLoading)
+  const error = bookingsError || catalogError
+
   useEffect(() => {
+    if (!token) {
+      return undefined
+    }
+
     let active = true
 
-    Promise.all([
-      api.get(apiPath('/rooms'), { params: { per_page: 1000 } }),
-      api.get(apiPath('/faculties')),
-      api.get(apiPath('/categories')),
-      token
-        ? api.get(apiPath('/bookings'), { headers: getAuthHeaders(token) })
-        : Promise.resolve({ data: [] }),
-    ])
-      .then(([roomsRes, facultiesRes, categoriesRes, bookingsRes]) => {
+    api.get(apiPath('/bookings'), { headers: getAuthHeaders(token) })
+      .then((bookingsRes) => {
         if (!active) return
-        setRooms(unwrapData(roomsRes))
-        setFaculties(unwrapData(facultiesRes))
-        setCategories(unwrapData(categoriesRes))
         setBookings(unwrapData(bookingsRes))
+        setBookingsError('')
       })
       .catch(() => {
         if (!active) return
-        setError('Gagal memuat ringkasan data dari server.')
+        setBookingsError('Gagal memuat ringkasan data dari server.')
       })
       .finally(() => {
         if (!active) return
-        setLoading(false)
+        setBookingsLoading(false)
       })
 
     return () => {
@@ -68,7 +69,7 @@ export default function AdminDashboard() {
 
   const handleBookingDecision = async (bookingId, status) => {
     if (!token) return
-    setError('')
+    setBookingsError('')
     setUpdatingBookingId(bookingId)
     try {
       const res = await api.patch(
@@ -81,7 +82,7 @@ export default function AdminDashboard() {
         setBookings((prev) => prev.map((b) => (b.booking_id === bookingId ? updated : b)))
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal memperbarui status pengajuan booking.')
+      setBookingsError(err.response?.data?.message || 'Gagal memperbarui status pengajuan booking.')
     } finally {
       setUpdatingBookingId(null)
     }
@@ -143,8 +144,8 @@ export default function AdminDashboard() {
     const q = roomSearch.trim().toLowerCase()
     return scopedRooms.filter((room) => {
       const isAvail = isRoomAvailable(room)
-      if (statusFilter === 'available' && !isAvail) return false
-      if (statusFilter === 'unavailable' && isAvail) return false
+      if (statusFilter === ROOM_STATUS.AVAILABLE && !isAvail) return false
+      if (statusFilter === ROOM_STATUS.UNAVAILABLE && isAvail) return false
       if (!q) return true
       return [
         room.name,

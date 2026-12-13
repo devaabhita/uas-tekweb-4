@@ -1,15 +1,9 @@
-import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import undikshaLogo from '../assets/logos/undiksha.png'
 import { useBooking } from '../utils/BookingContext.jsx'
-import { api, apiPath } from '../utils/api.js'
-import {
-  clearAuthSession,
-  getAuthHeaders,
-  isAdminRole,
-  readAuthSession,
-} from '../utils/authStorage.js'
+import { isAdminRole } from '../utils/authStorage.js'
 import { APP_NAME } from '../utils/constants.js'
+import { useAuth } from '../utils/useAuth.js'
 
 const linkClass = ({ isActive }) =>
   [
@@ -21,28 +15,15 @@ const linkClass = ({ isActive }) =>
 
 export default function Navbar() {
   const { totalRooms, clearRooms } = useBooking()
+  const { token, role, user, logout } = useAuth()
   const navigate = useNavigate()
-  const [auth, setAuth] = useState(readAuthSession)
 
-  const isAdmin = isAdminRole(auth.role)
+  const isAdmin = isAdminRole(role)
 
   const handleLogout = async () => {
-    try {
-      if (auth.token) {
-        await api.post(
-          apiPath('/logout'),
-          {},
-          { headers: getAuthHeaders(auth.token) },
-        )
-      }
-    } catch {
-      // Tetap bersihkan sesi lokal jika request logout gagal.
-    } finally {
-      clearAuthSession()
-      clearRooms()
-      setAuth({ token: null, role: '', faculty: null, user: null })
-      navigate('/', { replace: true })
-    }
+    await logout()
+    clearRooms()
+    navigate('/', { replace: true })
   }
 
   return (
@@ -82,7 +63,7 @@ export default function Navbar() {
             </span>
           </NavLink>
 
-          {auth.token ? (
+          {token ? (
             <>
               {isAdmin ? (
                 <Link
@@ -93,7 +74,7 @@ export default function Navbar() {
                 </Link>
               ) : (
                 <span className="hidden rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 md:inline-block">
-                  {auth.user?.name ?? 'User'}
+                  {user?.name ?? 'User'}
                 </span>
               )}
               <button

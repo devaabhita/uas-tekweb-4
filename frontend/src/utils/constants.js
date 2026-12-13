@@ -9,6 +9,23 @@ import fkLogo from '../assets/logos/fk.png'
 
 export const APP_NAME = 'Ruang Kampus'
 
+export const USER_ROLES = {
+  REKTORAT: 'rektorat',
+  ADMIN_FAKULTAS: 'admin_fakultas',
+  USER: 'user',
+}
+
+export const BOOKING_STATUS = {
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+}
+
+export const ROOM_STATUS = {
+  AVAILABLE: 'available',
+  UNAVAILABLE: 'unavailable',
+}
+
 export const facultyLogos = {
   FIP: fipLogo,
   FBS: fbsLogo,

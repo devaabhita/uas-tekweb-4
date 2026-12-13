@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar.jsx'
 import { useAuth } from '../utils/useAuth.js'
 import { useBooking } from '../utils/BookingContext.jsx'
 import { isAdminRole } from '../utils/authStorage.js'
+import { USER_ROLES } from '../utils/constants.js'
 
 export default function AdminLayout() {
   const navigate = useNavigate()
@@ -44,7 +45,7 @@ export default function AdminLayout() {
     navigate('/login', { replace: true })
   }
 
-  const isRektorat = role === 'rektorat'
+  const isRektorat = role === USER_ROLES.REKTORAT
 
   return (
     <div className="flex min-h-screen bg-slate-100 text-slate-900">

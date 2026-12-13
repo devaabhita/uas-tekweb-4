@@ -1,4 +1,4 @@
-import { layoutTypes } from './constants.js'
+import { ROOM_STATUS, layoutTypes } from './constants.js'
 
 export const LECTURE_SESSIONS = [
   { code: 'A', start_time: '07:30', end_time: '08:20' },
@@ -25,7 +25,7 @@ export const OPERATIONAL_HOURS = {
 }
 
 export function isRoomAvailable(room) {
-  return room?.status === 'available' || room?.status === 'tersedia'
+  return room?.status === ROOM_STATUS.AVAILABLE || room?.status === 'tersedia'
 }
 
 export function getLayoutLabel(layoutType) {
